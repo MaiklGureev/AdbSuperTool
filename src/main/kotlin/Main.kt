@@ -1,0 +1,87 @@
+package ru.gureev
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import java.awt.Dimension
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.logging.FileHandler
+import java.util.logging.Logger
+import java.util.logging.SimpleFormatter
+
+fun main() {
+    val directory = dataDirectory()
+    val logs = Files.createDirectories(directory.resolve("logs"))
+    val logger = Logger.getLogger("ru.gureev.adbsupertool")
+    val handler = FileHandler(logs.resolve("application-%g.log").toString(), 1_048_576, 4, true).apply {
+        encoding = "UTF-8"
+        formatter = SimpleFormatter()
+    }
+    logger.addHandler(handler)
+    logger.info("AdbSuperTool started")
+    Workbench(directory, logger).use { model ->
+        try {
+            application(exitProcessOnExit = false) {
+                val state by model.state.collectAsState()
+                var confirmClose by remember { mutableStateOf(false) }
+                val dark = when (state.theme) {
+                    Theme.System -> isSystemInDarkTheme()
+                    Theme.Light -> false
+                    Theme.Dark -> true
+                }
+                Window(
+                    onCloseRequest = {
+                        if (state.screen is Activity.Running) confirmClose = true else exitApplication()
+                    },
+                    title = "AdbSuperTool",
+                    state = rememberWindowState(width = 1220.dp, height = 800.dp),
+                ) {
+                    window.minimumSize = Dimension(920, 600)
+                    DesktopTheme(dark) {
+                        Desktop(model, state, logs)
+                        if (confirmClose) {
+                            AlertDialog(
+                                onDismissRequest = { confirmClose = false },
+                                title = { Text("Окно scrcpy ещё открыто") },
+                                text = { Text("Если идёт запись, сначала закройте окно scrcpy, чтобы сохранить видео.") },
+                                confirmButton = { TextButton(::exitApplication) { Text("Выйти сейчас") } },
+                                dismissButton = { TextButton({ confirmClose = false }) { Text("Вернуться") } },
+                            )
+                        }
+                    }
+                }
+            }
+        } finally {
+            model.close()
+            logger.info("AdbSuperTool closed")
+            handler.close()
+            logger.removeHandler(handler)
+        }
+    }
+}
+
+private fun dataDirectory(): Path {
+    val launcher = ProcessHandle.current().info().command().orElse("")
+    if (launcher.isNotEmpty()) {
+        val binary = Path.of(launcher).toAbsolutePath()
+        val home = binary.parent
+        val portable = listOfNotNull(home, home.parent).firstOrNull {
+            Files.isRegularFile(it.resolve("portable.marker"))
+        }
+        if (portable != null) return portable.resolve("portable-data")
+    }
+    val user = Path.of(System.getProperty("user.home"))
+    val appData = if (System.getProperty("os.name").startsWith("Windows")) {
+        System.getenv("LOCALAPPDATA")?.let(Path::of) ?: user.resolve("AppData/Local")
+    } else {
+        System.getenv("XDG_DATA_HOME")?.takeIf(String::isNotBlank)?.let(Path::of) ?: user.resolve(".local/share")
+    }
+    return appData.resolve("AdbSuperTool")
+}

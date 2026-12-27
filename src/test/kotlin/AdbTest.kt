@@ -1,0 +1,108 @@
+package ru.gureev
+
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.logging.Logger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class AdbTest {
+    @Test
+    fun parsesUnauthorizedAndAdbPermissionErrors() {
+        val devices = parseDevices(
+            "List of devices attached\n* daemon started successfully\n" +
+                "emulator-5554          device product:sdk model:Pixel_8 transport_id:1\n" +
+                "usb1\tunauthorized transport_id:2\n(no serial number)     no permissions (missing udev rules)\n",
+        )
+        assertEquals(listOf("device", "unauthorized", "no permissions"), devices.map(Device::state))
+        assertEquals(listOf("Pixel 8", "", ""), devices.map(Device::model))
+    }
+
+    @Test
+    fun preservesQuotedArgumentsAndWindowsPaths() {
+        assertEquals(
+            listOf("pull", "/sdcard/with space", "C:\\adb files\\output", ""),
+            commandArguments("pull '/sdcard/with space' \"C:\\adb files\\output\" \"\""),
+        )
+        assertFailsWith<IllegalArgumentException> { commandArguments("shell \"unfinished") }
+        assertEquals("'O'\"'\"'Brien'", shellArgument("O'Brien"))
+    }
+
+    @Test
+    fun readsPackageUidWithoutRequiringIt() {
+        assertEquals(
+            listOf(AndroidApp("com.a", "10301"), AndroidApp("com.b", null)),
+            parseApps("package:com.b\npackage:com.a uid:10301\n"),
+        )
+    }
+
+    @Test
+    fun formatsDisplayNamesAndParsesWrappedScrcpyOutput() {
+        val names = parseAppNames(listOf(
+            " * App with spaces                com.a",
+            " - Very long application display name",
+            "                                   com.b",
+        ))
+        assertEquals(mapOf("com.a" to "App with spaces", "com.b" to "Very long application display name"), names)
+        val app = parseApps("package:com.a uid:10072", setOf("com.a")).single()
+        assertTrue(app.system)
+        assertEquals("App with spaces (com.a | 10072)", app.copy(name = names["com.a"]).displayName)
+    }
+
+    @Test
+    fun logLevelsAreExactAndPreserveMultilineEntries() {
+        val lines = listOf(
+            logLine("12-27 00:01:02.321 100 101 W Example: first", null),
+            logLine("more context", LogLevel.Warn),
+            logLine("12-27 00:01:02.321 100 101 E Example: second", LogLevel.Warn),
+            logLine("12-27 00:01:02.321 100 101 F Example: fatal", LogLevel.Error),
+        )
+        assertEquals(lines.take(3), filterLogLines(lines, "WE", ""))
+        assertEquals(listOf(lines[2]), filterLogLines(lines, "WE", "SECOND"))
+        assertEquals(emptyList(), filterLogLines(lines, "", ""))
+        assertEquals(listOf("logcat", "-v", "threadtime", "-b", "main", "--uid=10072", "--pid=82", "*:V"), logcatArgs("main", "10072", "82"))
+        assertFailsWith<IllegalArgumentException> { logcatArgs("main", "bad", "") }
+    }
+
+    @Test
+    fun apkImportDistinguishesAStandaloneFileFromASplitDirectory(): Unit = runBlocking {
+        val directory = Files.createTempDirectory("adbsupertool-apk-test")
+        try {
+            val split = Files.createFile(directory.resolve("split_config.apk"))
+            assertFailsWith<IllegalArgumentException> { apkInstallArgs(directory) }
+            val base = Files.createFile(directory.resolve("base.apk"))
+            assertEquals(listOf("install", "-r", split.toString()), apkInstallArgs(split))
+            assertEquals(listOf("install-multiple", "-r", base.toString(), split.toString()), apkInstallArgs(directory))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+        assertEquals(listOf("/data/app/base.apk", "/data/app/split_config.apk"), apkPaths("package:/data/app/base.apk\npackage:/data/app/split_config.apk"))
+        assertFailsWith<IllegalStateException> { apkPaths("package:/one/base.apk\npackage:/two/base.apk") }
+    }
+
+    @Test
+    fun rejectsArchiveEntriesOutsideStagingDirectory() {
+        val root = Files.createTempDirectory("adbsupertool-test")
+        try {
+            assertEquals(root.resolve("platform-tools/adb"), archiveEntry(root, "platform-tools/adb"))
+            assertFailsWith<IllegalArgumentException> { archiveEntry(root, "../escape") }
+            assertFailsWith<IllegalArgumentException> { archiveEntry(root, root.resolveSibling("escape").toString()) }
+        } finally {
+            Files.delete(root)
+        }
+    }
+
+    @Test
+    fun capturesProcessOutputAndReportsNonzeroExit(): Unit = runBlocking {
+        val java = Path.of(System.getProperty("java.home"), "bin", if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java")
+        val processes = Processes(Logger.getAnonymousLogger())
+        assertTrue(processes.lines(listOf(java.toString(), "-version")).toList().any { "version" in it })
+        assertFailsWith<IllegalStateException> {
+            processes.lines(listOf(java.toString(), "--adbsupertool-invalid-option")).toList()
+        }
+    }
+}
