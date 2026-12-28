@@ -23,6 +23,10 @@ dependencies {
 
 version = "1.0.0"
 
+tasks.processResources {
+    from("LICENSE")
+}
+
 compose.desktop {
     application {
         mainClass = "ru.gureev.MainKt"
@@ -30,6 +34,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "AdbSuperTool"
             packageVersion = project.version.toString()
+            licenseFile.set(project.file("LICENSE"))
             modules("java.logging", "java.prefs", "jdk.crypto.ec")
             windows {
                 menu = true
@@ -52,6 +57,7 @@ if (onWindows) {
         into("AdbSuperTool") {
             from(appImage)
             from("packaging/portable.marker")
+            from("LICENSE")
         }
     }
 } else if (System.getProperty("os.name").startsWith("Linux")) {
@@ -63,6 +69,7 @@ if (onWindows) {
         into("AdbSuperTool") {
             from(appImage)
             from("packaging/portable.marker")
+            from("LICENSE")
         }
     }
 }
