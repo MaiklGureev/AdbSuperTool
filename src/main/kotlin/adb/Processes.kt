@@ -1,4 +1,4 @@
-package ru.gureev
+package ru.gureev.adb
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import ru.gureev.shared.Messages.message
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.logging.Logger
@@ -88,6 +89,6 @@ internal class Processes(private val logger: Logger) {
         if (exit != 0 || command.takeLast(2) != listOf("devices", "-l")) {
             logger.info("$executable exited with code $exit")
         }
-        check(exit == 0) { "$executable: код выхода $exit" }
+        check(exit == 0) { message("process.exitError", executable, exit) }
     }
 }

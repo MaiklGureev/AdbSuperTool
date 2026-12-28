@@ -1,11 +1,14 @@
-package ru.gureev
+package ru.gureev.adb
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
-import java.net.URI
+import ru.gureev.model.Tool
+import ru.gureev.shared.ArchiveEntries
+import ru.gureev.shared.Messages.message
 import java.net.HttpURLConnection
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.DigestInputStream
@@ -14,8 +17,6 @@ import java.util.HexFormat
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
-internal enum class Tool(val title: String) { Adb("adb"), Scrcpy("scrcpy") }
-
 internal class Tools(private val directory: Path, private val processes: Processes) {
     private val os = System.getProperty("os.name").lowercase()
     private val windows = os.startsWith("windows")
@@ -23,13 +24,13 @@ internal class Tools(private val directory: Path, private val processes: Process
     private val architecture = System.getProperty("os.arch")
 
     private fun executable(tool: Tool) = tool.title + if (windows) ".exe" else ""
-    private fun managed(tool: Tool) = directory.resolve(if (tool == Tool.Adb) "platform-tools" else "scrcpy-v5.2")
+    private fun managed(tool: Tool) = directory.resolve(if (tool == Tool.Adb) PLATFORM_TOOLS else "scrcpy-$SCRCPY_RELEASE")
 
     fun find(tool: Tool): Path? {
         val name = executable(tool)
         val sdk = if (tool == Tool.Adb) {
             listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"))
-                .filter(String::isNotBlank).map { Path.of(it, "platform-tools") }
+                .filter(String::isNotBlank).map { Path.of(it, PLATFORM_TOOLS) }
         } else emptyList()
         val path = System.getenv("PATH").orEmpty().split(java.io.File.pathSeparatorChar)
             .filter(String::isNotBlank).map { Path.of(it) }
@@ -40,22 +41,22 @@ internal class Tools(private val directory: Path, private val processes: Process
 
     suspend fun install(tool: Tool, progress: (String) -> Unit): Path = withContext(Dispatchers.IO) {
         check((windows || linux) && architecture in setOf("amd64", "x86_64")) {
-            "Автозагрузка доступна на Windows и Linux x64. Добавьте инструмент в PATH."
+            message("tools.downloadUnsupported")
         }
         find(tool)?.let { return@withContext it }
         Files.createDirectories(directory)
         val staging = Files.createTempDirectory(directory, ".download-")
         try {
             val osSuffix = if (windows) "windows" else "linux"
-            val scrcpyName = if (windows) "scrcpy-win64-v5.2" else "scrcpy-linux-x86_64-v5.2"
+            val scrcpyName = if (windows) "scrcpy-win64-$SCRCPY_RELEASE" else "scrcpy-linux-x86_64-$SCRCPY_RELEASE"
             val tar = tool == Tool.Scrcpy && linux
             val url = when (tool) {
                 Tool.Adb -> "https://dl.google.com/android/repository/platform-tools-latest-$osSuffix.zip"
-                Tool.Scrcpy -> "https://github.com/Genymobile/scrcpy/releases/download/v5.2/$scrcpyName." +
+                Tool.Scrcpy -> "https://github.com/Genymobile/scrcpy/releases/download/$SCRCPY_RELEASE/$scrcpyName." +
                     if (tar) "tar.gz" else "zip"
             }
             val archive = staging.resolve("download")
-            progress("Загрузка ${tool.title}…")
+            progress(message("tools.fetching", tool.title))
             download(url, archive, progress)
             if (tool == Tool.Scrcpy) {
                 val expected = if (windows) {
@@ -65,19 +66,19 @@ internal class Tools(private val directory: Path, private val processes: Process
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
                 DigestInputStream(Files.newInputStream(archive), digest).use { it.transferTo(java.io.OutputStream.nullOutputStream()) }
-                check(HexFormat.of().formatHex(digest.digest()) == expected) { "Контрольная сумма scrcpy не совпала" }
+                check(HexFormat.of().formatHex(digest.digest()) == expected) { message("tools.checksumMismatch") }
             }
-            progress("Распаковка ${tool.title}…")
+            progress(message("tools.extracting", tool.title))
             if (tar) {
                 processes.lines(listOf("tar", "-xzf", archive.toString(), "-C", staging.toString())).collect()
             } else {
                 unzip(archive, staging)
             }
-            val extracted = staging.resolve(if (tool == Tool.Adb) "platform-tools" else scrcpyName)
+            val extracted = staging.resolve(if (tool == Tool.Adb) PLATFORM_TOOLS else scrcpyName)
             val binary = extracted.resolve(executable(tool))
-            check(Files.isRegularFile(binary)) { "В архиве отсутствует ${executable(tool)}" }
-            if (linux) check(binary.toFile().setExecutable(true)) { "Не удалось сделать файл исполняемым" }
-            kotlin.coroutines.coroutineContext.ensureActive()
+            check(Files.isRegularFile(binary)) { message("tools.missingExecutable", executable(tool)) }
+            if (linux) check(binary.toFile().setExecutable(true)) { message("tools.executableFailed") }
+            coroutineContext.ensureActive()
             try {
                 Files.move(extracted, managed(tool))
             } catch (failure: java.io.IOException) {
@@ -95,7 +96,7 @@ internal class Tools(private val directory: Path, private val processes: Process
             readTimeout = 15_000
         }
         try {
-            check(connection.responseCode == 200) { "Сервер загрузки вернул HTTP ${connection.responseCode}" }
+            check(connection.responseCode == 200) { message("tools.httpError", connection.responseCode) }
             val length = connection.contentLengthLong
             connection.inputStream.use { input ->
                 Files.newOutputStream(archive).use { output ->
@@ -107,15 +108,15 @@ internal class Tools(private val directory: Path, private val processes: Process
                         val read = input.read(buffer)
                         if (read < 0) break
                         total += read
-                        check(total <= 300L * 1024 * 1024) { "Архив превышает допустимый размер" }
+                        check(total <= 300L * 1024 * 1024) { message("tools.archiveTooLarge") }
                         output.write(buffer, 0, read)
                         val percent = if (length > 0) total * 100 / length else total / (1024 * 1024)
                         if (percent != previous) {
-                            progress(if (length > 0) "Загрузка: $percent%" else "Загрузка: $percent МиБ")
+                            progress(if (length > 0) message("tools.percent", percent) else message("tools.mebibytes", percent))
                             previous = percent
                         }
                     }
-                    check(length < 0 || total == length) { "Загрузка прервалась" }
+                    check(length < 0 || total == length) { message("tools.downloadInterrupted") }
                 }
             }
         } finally {
@@ -130,7 +131,7 @@ internal class Tools(private val directory: Path, private val processes: Process
             while (true) {
                 coroutineContext.ensureActive()
                 val entry = zip.nextEntry ?: break
-                val target = archiveEntry(staging, entry.name)
+                val target = ArchiveEntries.resolve(staging, entry.name)
                 if (entry.isDirectory) Files.createDirectories(target) else {
                     Files.createDirectories(target.parent)
                     Files.newOutputStream(target, java.nio.file.StandardOpenOption.CREATE_NEW).use { output ->
@@ -139,7 +140,7 @@ internal class Tools(private val directory: Path, private val processes: Process
                             val read = zip.read(buffer)
                             if (read < 0) break
                             total += read
-                            check(total <= 600L * 1024 * 1024) { "Распакованный архив превышает допустимый размер" }
+                            check(total <= 600L * 1024 * 1024) { message("tools.unpackedTooLarge") }
                             output.write(buffer, 0, read)
                         }
                     }
@@ -147,10 +148,9 @@ internal class Tools(private val directory: Path, private val processes: Process
             }
         }
     }
-}
 
-internal fun archiveEntry(directory: Path, name: String): Path {
-    val target = directory.resolve(name).normalize()
-    require(target.startsWith(directory) && target != directory) { "Некорректный путь в архиве" }
-    return target
+    private companion object {
+        const val PLATFORM_TOOLS = "platform-tools"
+        const val SCRCPY_RELEASE = "v5.2"
+    }
 }

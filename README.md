@@ -33,3 +33,7 @@ Workflow **Desktop packages** собирает артефакты на Windows �
 Исходник помощника находится в `src/android-helper/java`. Для пересборки `src/main/resources/android/app-labels.jar` скомпилируйте `AppLabels.java` через `javac --release 8 -cp <android.jar> -d <временная папка>`, затем передайте полученный `AppLabels.class` в `d8 --release --min-api 23 --lib <android.jar> --output src/main/resources/android/app-labels.jar`. Обычная сборка Desktop использует готовый JAR и не требует Android SDK.
 
 Журнал приложения находится в `logs/application-0.log` и ротируется. Папка открывается из раздела **Инструменты**. В установленной версии данные лежат в `%LOCALAPPDATA%/AdbSuperTool` на Windows или в `$XDG_DATA_HOME/AdbSuperTool` (обычно `~/.local/share/AdbSuperTool`) на Linux.
+
+## Локализация
+
+Базовый русский текст находится в `src/main/resources/i18n/messages.properties`. Для новой локали добавьте файл наподобие `messages_en.properties` с теми же ключами. Сохраняйте файл в UTF‑8 и используйте параметры `{0}`, `{1}` в строках, где они есть в исходном тексте. Для отсутствующих ключей используется базовый файл.

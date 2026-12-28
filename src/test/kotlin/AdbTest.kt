@@ -2,6 +2,24 @@ package ru.gureev
 
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import ru.gureev.adb.AdbLogcat.arguments as logcatArgs
+import ru.gureev.adb.AdbLogcat.parseLine as logLine
+import ru.gureev.adb.AdbOutput.parseAppNames
+import ru.gureev.adb.AdbOutput.parseApps
+import ru.gureev.adb.AdbOutput.parseDevices
+import ru.gureev.adb.AdbOutput.parsePackageLabels
+import ru.gureev.adb.ApkPackages.installArgs as apkInstallArgs
+import ru.gureev.adb.ApkPackages.paths as apkPaths
+import ru.gureev.adb.Processes
+import ru.gureev.model.AndroidApp
+import ru.gureev.model.Device
+import ru.gureev.model.LogLevel
+import ru.gureev.shared.AdbShell.arguments as commandArguments
+import ru.gureev.shared.AdbShell.quote as shellArgument
+import ru.gureev.shared.ArchiveEntries.resolve as archiveEntry
+import ru.gureev.shared.LogFiltering.apply as filterLogLines
+import ru.gureev.shared.Messages.message
+import ru.gureev.viewmodel.LogcatFilters
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.logging.Logger
@@ -11,6 +29,11 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class AdbTest {
+    @Test
+    fun localizedMessagesResolveAndFormatArguments() {
+        assertEquals("Экспорт APK (2)", message("apps.export", 2))
+        assertEquals("Строк: 1 из 23 · буфер 5000", message("logcat.lineCount", 1, 23, 5000))
+    }
     @Test
     fun parsesUnauthorizedAndAdbPermissionErrors() {
         val devices = parseDevices(
@@ -73,6 +96,7 @@ class AdbTest {
             logLine("12-27 00:01:02.321 100 101 F Example: fatal", LogLevel.Error),
         )
         assertEquals(lines.take(3), filterLogLines(lines, "WE", ""))
+        assertEquals(listOf(lines[2]), LogcatFilters(levels = "WE", query = "second").applyTo(lines))
         assertEquals(listOf(lines[2]), filterLogLines(lines, "WE", "SECOND"))
         assertEquals(emptyList(), filterLogLines(lines, "", ""))
         assertEquals(listOf("logcat", "-v", "threadtime", "-b", "main", "--uid=10072", "--pid=82", "*:V"), logcatArgs("main", "10072", "82"))

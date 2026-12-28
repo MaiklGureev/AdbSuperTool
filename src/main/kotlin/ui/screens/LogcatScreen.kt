@@ -1,0 +1,141 @@
+package ru.gureev.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import ru.gureev.model.AndroidApp
+import ru.gureev.model.LogLevel
+import ru.gureev.model.LogLine
+import ru.gureev.shared.Messages.message
+import ru.gureev.ui.components.ActivityText
+import ru.gureev.ui.components.Choices
+import ru.gureev.ui.components.Field
+import ru.gureev.ui.components.Panel
+import ru.gureev.ui.components.SupportingText
+import ru.gureev.ui.components.chooseFile
+import ru.gureev.viewmodel.Activity
+import ru.gureev.viewmodel.WorkbenchState
+import ru.gureev.viewmodel.WorkbenchViewModel
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+internal fun LogcatPage(model: WorkbenchViewModel, state: WorkbenchState, ready: Boolean) {
+    val active = state.logcat is Activity.Running
+    val serial = state.device?.serial
+    val busy = state.activity is Activity.Running
+    val filters = state.logFilters
+    var requested by remember(serial) { mutableStateOf(false) }
+    LaunchedEffect(serial, ready, busy) {
+        if (ready && !busy && !requested && state.apps.isEmpty()) {
+            requested = true
+            model.refreshApps()
+        }
+    }
+    val filtered = remember(filters, state.logs) { filters.applyTo(state.logs) }
+    val list = rememberLazyListState()
+    LaunchedEffect(filtered, filters.follow) { if (filters.follow && filtered.isNotEmpty()) list.scrollToItem(filtered.lastIndex) }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Panel(message("logcat.panel")) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(
+                    model::startLogcat, Modifier.align(Alignment.CenterVertically),
+                    enabled = ready && !active,
+                ) { Text(message("logcat.start")) }
+                OutlinedButton(model::stopLogcat, Modifier.align(Alignment.CenterVertically), enabled = active) { Text(message("logcat.stop")) }
+                Choices(message("logcat.buffer", filters.buffer), listOf("main", "system", "crash", "events", "radio", "all"), { it }, enabled = !active, modifier = Modifier.align(Alignment.CenterVertically), selected = model::pickLogBuffer)
+                LogLevelMenu(filters.levels, model::toggleLogLevel, Modifier.align(Alignment.CenterVertically))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Choices(
+                    state.apps.firstOrNull { it.packageName == filters.packageName }?.displayName
+                        ?: filters.uid.takeIf(String::isNotEmpty)?.let { message("logcat.selectedUid", it) } ?: message("logcat.allApps"),
+                    listOf<AndroidApp?>(null) + state.apps.filter { it.uid != null },
+                    { it?.displayName ?: message("logcat.allApps") }, enabled = !active,
+                    modifier = Modifier.weight(1f, fill = false), maxWidth = 520.dp,
+                    selected = model::pickLogApp,
+                )
+                if (state.apps.isEmpty() && ready && !active) {
+                    TextButton(model::refreshApps, enabled = !busy) { Text(message("logcat.loadApps")) }
+                }
+                Field(filters.uid, model::setLogUid, message("logcat.uid"), Modifier.width(86.dp), enabled = !active)
+                Field(filters.pid, model::setLogPid, message("logcat.pid"), Modifier.width(86.dp), enabled = !active)
+            }
+            SupportingText(message("logcat.filterHelp"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(filters.query, model::setLogQuery, message("logcat.search"), Modifier.weight(1f))
+                FilterChip(filters.follow, model::toggleLogFollow, { Text(message("logcat.follow")) })
+                OutlinedButton({
+                    chooseFile(message("logcat.export"), true, "logcat.txt")?.let(model::exportLogcat)
+                }, enabled = filtered.isNotEmpty() && state.activity !is Activity.Running) { Text(message("logcat.exportTxt")) }
+            }
+        }
+        Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outlineVariant)) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().background(colors.surfaceContainer).padding(horizontal = 14.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { ActivityText(state.logcat) }
+                    SupportingText(message("logcat.lineCount", filtered.size, state.logs.size, LogLine.BUFFER_CAPACITY))
+                }
+                HorizontalDivider()
+                if (filtered.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                        SupportingText(
+                            when {
+                                filters.levels.isEmpty() -> message("logcat.selectLevels")
+                                filters.query.isNotEmpty() -> message("common.noMatches")
+                                active -> message("logcat.waiting")
+                                else -> message("logcat.empty")
+                            },
+                        )
+                    }
+                } else {
+                    SelectionContainer {
+                        LazyColumn(contentPadding = PaddingValues(12.dp), state = list) {
+                            items(filtered) { line -> Text(line.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogLevelMenu(levels: String, onChange: (LogLevel) -> Unit, modifier: Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = LogLevel.entries.filter { it.code in levels }.joinToString(", ") { it.code.toString() }.ifEmpty { "—" }
+    Box(modifier) {
+        OutlinedButton({ expanded = true }) {
+            Text(message("logcat.levels", selected))
+        }
+        DropdownMenu(expanded, { expanded = false }) {
+            for (level in LogLevel.entries) {
+                val checked = level.code in levels
+                DropdownMenuItem(
+                    text = { Text("${level.code} · ${level.title}") },
+                    onClick = { onChange(level) },
+                    modifier = Modifier.semantics { role = Role.Checkbox; toggleableState = ToggleableState(checked) },
+                    leadingIcon = { Checkbox(checked, onCheckedChange = null) },
+                )
+            }
+        }
+    }
+}

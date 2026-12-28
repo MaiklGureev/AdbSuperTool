@@ -12,6 +12,12 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.jetbrains.skia.Image
+import ru.gureev.shared.Messages.message
+import ru.gureev.ui.DesktopTheme
+import ru.gureev.ui.WorkbenchScreen
+import ru.gureev.viewmodel.Activity
+import ru.gureev.viewmodel.Theme
+import ru.gureev.viewmodel.WorkbenchViewModel
 import java.awt.Dimension
 import java.nio.file.Files
 import java.nio.file.Path
@@ -29,7 +35,7 @@ fun main() {
     }
     logger.addHandler(handler)
     logger.info("AdbSuperTool started")
-    Workbench(directory, logger).use { model ->
+    WorkbenchViewModel(directory, logger).use { model ->
         try {
             application(exitProcessOnExit = false) {
                 val state by model.state.collectAsState()
@@ -47,20 +53,20 @@ fun main() {
                     onCloseRequest = {
                         if (state.screen is Activity.Running) confirmClose = true else exitApplication()
                     },
-                    title = "AdbSuperTool",
+                    title = message("app.name"),
                     icon = icon,
                     state = rememberWindowState(width = 1220.dp, height = 800.dp),
                 ) {
                     window.minimumSize = Dimension(920, 600)
                     DesktopTheme(dark) {
-                        Desktop(model, state, logs)
+                        WorkbenchScreen(model, state)
                         if (confirmClose) {
                             AlertDialog(
                                 onDismissRequest = { confirmClose = false },
-                                title = { Text("Окно scrcpy ещё открыто") },
-                                text = { Text("Если идёт запись, сначала закройте окно scrcpy, чтобы сохранить видео.") },
-                                confirmButton = { TextButton(::exitApplication) { Text("Выйти сейчас") } },
-                                dismissButton = { TextButton({ confirmClose = false }) { Text("Вернуться") } },
+                                title = { Text(message("app.close.title")) },
+                                text = { Text(message("app.close.recording")) },
+                                confirmButton = { TextButton(::exitApplication) { Text(message("app.close.confirm")) } },
+                                dismissButton = { TextButton({ confirmClose = false }) { Text(message("app.close.back")) } },
                             )
                         }
                     }
@@ -91,5 +97,7 @@ private fun dataDirectory(): Path {
     } else {
         System.getenv("XDG_DATA_HOME")?.takeIf(String::isNotBlank)?.let(Path::of) ?: user.resolve(".local/share")
     }
-    return appData.resolve("AdbSuperTool")
+    return appData.resolve(APP_DATA_DIRECTORY)
 }
+
+private const val APP_DATA_DIRECTORY = "AdbSuperTool"
