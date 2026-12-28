@@ -37,9 +37,13 @@ compose.desktop {
             licenseFile.set(project.file("LICENSE"))
             modules("java.logging", "java.prefs", "jdk.crypto.ec")
             windows {
+                iconFile.set(project.file("packaging/app-icon.ico"))
                 menu = true
                 shortcut = true
                 upgradeUuid = "874917ca-e786-497c-9e03-bc84bdb74b45"
+            }
+            linux {
+                iconFile.set(project.file("src/main/resources/app-icon.png"))
             }
         }
     }

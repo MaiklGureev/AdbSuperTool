@@ -5,10 +5,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import org.jetbrains.skia.Image
 import java.awt.Dimension
 import java.nio.file.Files
 import java.nio.file.Path
@@ -31,6 +34,10 @@ fun main() {
             application(exitProcessOnExit = false) {
                 val state by model.state.collectAsState()
                 var confirmClose by remember { mutableStateOf(false) }
+                val icon = remember {
+                    val bytes = checkNotNull(ClassLoader.getSystemResourceAsStream("app-icon.png")).use { it.readBytes() }
+                    BitmapPainter(Image.makeFromEncoded(bytes).toComposeImageBitmap())
+                }
                 val dark = when (state.theme) {
                     Theme.System -> isSystemInDarkTheme()
                     Theme.Light -> false
@@ -41,6 +48,7 @@ fun main() {
                         if (state.screen is Activity.Running) confirmClose = true else exitApplication()
                     },
                     title = "AdbSuperTool",
+                    icon = icon,
                     state = rememberWindowState(width = 1220.dp, height = 800.dp),
                 ) {
                     window.minimumSize = Dimension(920, 600)
