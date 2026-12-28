@@ -165,9 +165,17 @@ internal class Workbench(
         val apps = parseApps(adb.text(serial, query + "-U"), system)
         if (mutable.value.device?.serial != serial || mutable.value.device?.ready != true) return
         val cachedNames = mutable.value.apps.mapNotNull { app -> app.name?.let { app.packageName to it } }.toMap()
-        val names = if (Tool.Scrcpy in mutable.value.paths && screen?.isActive != true) {
-            cachedNames + withTimeoutOrNull(12_000) { readAppNames(serial) }.orEmpty()
-        } else cachedNames
+        val labels = try {
+            withTimeoutOrNull(12_000) { adb.packageLabels(serial) }.orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            logger.info("Could not read Android package labels: ${failure.javaClass.simpleName}")
+            emptyMap()
+        }
+        val names = cachedNames + if (labels.isEmpty() && Tool.Scrcpy in mutable.value.paths && screen?.isActive != true) {
+            withTimeoutOrNull(12_000) { readAppNames(serial) }.orEmpty()
+        } else labels
         if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
             val labelled = apps.map { app -> app.copy(name = names[app.packageName]) }
                 .sortedBy { it.name?.lowercase() ?: it.packageName }

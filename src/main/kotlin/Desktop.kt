@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.awt.Desktop as SystemDesktop
 import java.awt.FileDialog
@@ -474,6 +475,7 @@ private fun LogcatPage(model: Workbench, state: WorkbenchState, ready: Boolean) 
                         ?: uid.takeIf(String::isNotEmpty)?.let { "UID $it" } ?: "Все приложения",
                     listOf<AndroidApp?>(null) + state.apps.filter { it.uid != null },
                     { it?.displayName ?: "Все приложения" }, enabled = !active,
+                    modifier = Modifier.weight(1f, fill = false), maxWidth = 520.dp,
                 ) { app ->
                     packageName = app?.packageName.orEmpty()
                     uid = app?.uid.orEmpty()
@@ -702,11 +704,11 @@ private fun Field(value: String, onChange: (String) -> Unit, label: String, modi
 @Composable
 private fun <T> Choices(
     label: String, items: List<T>, title: (T) -> String, enabled: Boolean = true,
-    modifier: Modifier = Modifier, selected: (T) -> Unit,
+    modifier: Modifier = Modifier, maxWidth: Dp = 285.dp, selected: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton({ expanded = true }, modifier = Modifier.widthIn(max = 285.dp), enabled = enabled && items.isNotEmpty()) {
+        OutlinedButton({ expanded = true }, modifier = Modifier.widthIn(max = maxWidth), enabled = enabled && items.isNotEmpty()) {
             Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (items.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))

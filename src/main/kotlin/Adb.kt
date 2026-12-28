@@ -1,8 +1,16 @@
 package ru.gureev
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.Base64
+import java.util.UUID
 
 internal data class Device(val serial: String, val state: String, val model: String) {
     val ready: Boolean get() = state == "device"
@@ -61,6 +69,20 @@ internal fun parseAppNames(lines: List<String>): Map<String, String> = buildMap 
     }
 }
 
+internal fun parsePackageLabels(output: String): Map<String, String> = buildMap {
+    for (line in output.lineSequence()) {
+        val name = line.substringBefore('\t')
+        val encoded = line.substringAfter('\t', "")
+        if (!isPackageName(name) || encoded.isEmpty()) continue
+        val label = try {
+            String(Base64.getDecoder().decode(encoded), Charsets.UTF_8).trim()
+        } catch (_: IllegalArgumentException) {
+            continue
+        }
+        if (label.isNotEmpty()) put(name, label)
+    }
+}
+
 internal class Adb(private val tools: Tools, private val processes: Processes) {
     private fun command(serial: String?, args: List<String>): List<String> {
         val adb = checkNotNull(tools.find(Tool.Adb)) { "Установите ADB в разделе «Инструменты»." }
@@ -74,6 +96,28 @@ internal class Adb(private val tools: Tools, private val processes: Processes) {
 
     suspend fun text(serial: String?, args: List<String>): String = buildString {
         lines(serial, args).collect { if (length < 2_000_000) appendLine(it) }
+    }
+
+    suspend fun packageLabels(serial: String): Map<String, String> = withContext(Dispatchers.IO) {
+        val local = Files.createTempFile("adbsupertool-labels-", ".jar")
+        val remote = "/data/local/tmp/adbsupertool-labels-${UUID.randomUUID()}.jar"
+        try {
+            checkNotNull(Adb::class.java.getResourceAsStream("/android/app-labels.jar")).use { resource ->
+                Files.copy(resource, local, StandardCopyOption.REPLACE_EXISTING)
+            }
+            try {
+                lines(serial, listOf("push", local.toString(), remote)).collect()
+                parsePackageLabels(text(serial, listOf(
+                    "shell", "chmod 400 '$remote' && CLASSPATH='$remote' app_process /system/bin ru.gureev.android.AppLabels",
+                )))
+            } finally {
+                withContext(NonCancellable) {
+                    runCatching { withTimeoutOrNull(2_000) { lines(serial, listOf("shell", "rm", "-f", remote)).collect() } }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(local)
+        }
     }
 
     suspend fun export(serial: String, args: List<String>, target: Path) =

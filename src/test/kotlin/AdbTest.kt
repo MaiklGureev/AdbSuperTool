@@ -54,6 +54,17 @@ class AdbTest {
     }
 
     @Test
+    fun readsLocalizedPackageLabelsWithoutTreatingAdbOutputAsLabels() {
+        val label = "Уведомления оператора связи"
+        val encoded = java.util.Base64.getEncoder().encodeToString(label.toByteArray(Charsets.UTF_8))
+        val packageName = "com.android.carrierdefaultapp"
+        val labels = parsePackageLabels("ignored output\n$packageName\t$encoded\ncom.broken\t%%%\n")
+        assertEquals(mapOf(packageName to label), labels)
+        val app = AndroidApp(packageName, "10072", system = true, name = labels[packageName])
+        assertEquals("$label ($packageName | 10072)", app.displayName)
+    }
+
+    @Test
     fun logLevelsAreExactAndPreserveMultilineEntries() {
         val lines = listOf(
             logLine("12-27 00:01:02.321 100 101 W Example: first", null),
