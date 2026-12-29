@@ -27,16 +27,16 @@ import ru.gureev.shared.ArchiveEntries.resolve as archiveEntry
 import ru.gureev.shared.LogFiltering.apply as filterLogLines
 import ru.gureev.shared.Messages.message
 import ru.gureev.adb.Diagnostic
-import ru.gureev.ui.Page
-import ru.gureev.viewmodel.Activity
-import ru.gureev.viewmodel.AppAction
-import ru.gureev.viewmodel.FileBrowserState
-import ru.gureev.viewmodel.FileNavigation
-import ru.gureev.viewmodel.LogcatFilters
-import ru.gureev.viewmodel.Theme
-import ru.gureev.viewmodel.WorkbenchState
-import ru.gureev.viewmodel.isScreenFrameLine
-import ru.gureev.viewmodel.navigate
+import ru.gureev.workbench.Page
+import ru.gureev.workbench.Activity
+import ru.gureev.feature.apps.AppAction
+import ru.gureev.feature.files.FileBrowserState
+import ru.gureev.feature.files.FileNavigation
+import ru.gureev.feature.logcat.LogcatFilters
+import ru.gureev.workbench.Theme
+import ru.gureev.feature.screen.ScreenState
+import ru.gureev.feature.screen.isScreenFrameLine
+import ru.gureev.feature.files.navigate
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -331,19 +331,19 @@ class AdbTest {
 
     @Test
     fun embeddedScreenIsVisibleOnlyForAttachedRunningStream() {
-        val state = WorkbenchState(
-            screen = Activity.Running("scrcpy"),
-            screenProcessId = 42,
-            screenReady = true,
-            screenEmbeddingSupported = true,
+        val state = ScreenState(
+            activity = Activity.Running("scrcpy"),
+            processId = 42,
+            ready = true,
+            embeddingSupported = true,
         )
-        assertTrue(state.screenActive)
-        assertTrue(state.screenEmbedded)
-        assertFalse(state.copy(screenDetached = true).screenEmbedded)
-        assertFalse(state.copy(screenReady = false).screenEmbedded)
-        assertFalse(state.copy(screenProcessId = null).screenEmbedded)
-        assertFalse(state.copy(screenEmbeddingSupported = false).screenEmbedded)
-        assertFalse(state.copy(screen = Activity.Done("scrcpy")).screenActive)
+        assertTrue(state.active)
+        assertTrue(state.embedded)
+        assertFalse(state.copy(detached = true).embedded)
+        assertFalse(state.copy(ready = false).embedded)
+        assertFalse(state.copy(processId = null).embedded)
+        assertFalse(state.copy(embeddingSupported = false).embedded)
+        assertFalse(state.copy(activity = Activity.Done("scrcpy")).active)
         assertTrue(isScreenFrameLine("INFO: Initial texture: 1080x2400"))
         assertTrue(isScreenFrameLine("INFO: Texture: 1080x2400"))
         assertTrue(isScreenFrameLine("INFO: Texture (D3D11VA): 1232x2720"))

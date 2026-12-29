@@ -3,7 +3,7 @@ package ru.gureev
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import ru.gureev.ui.components.AppTextButton as TextButton
+import ru.gureev.shared.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -13,11 +13,11 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.jetbrains.skia.Image
 import ru.gureev.shared.Messages.message
-import ru.gureev.ui.DesktopTheme
-import ru.gureev.ui.WorkbenchScreen
-import ru.gureev.viewmodel.Activity
-import ru.gureev.viewmodel.Theme
-import ru.gureev.viewmodel.WorkbenchViewModel
+import ru.gureev.workbench.DesktopTheme
+import ru.gureev.workbench.WorkbenchScreen
+import ru.gureev.workbench.Activity
+import ru.gureev.workbench.Theme
+import ru.gureev.workbench.WorkbenchViewModel
 import java.awt.Dimension
 import java.nio.file.Files
 import java.nio.file.Path
@@ -51,7 +51,7 @@ fun main() {
                 }
                 Window(
                     onCloseRequest = {
-                        if (state.screen is Activity.Running) confirmClose = true else exitApplication()
+                        if (state.screen.activity is Activity.Running) confirmClose = true else exitApplication()
                     },
                     title = message("app.name"),
                     icon = icon,
