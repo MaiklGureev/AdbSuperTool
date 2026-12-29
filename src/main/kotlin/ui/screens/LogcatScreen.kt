@@ -10,6 +10,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
+import ru.gureev.ui.components.AppControlHeight
+import ru.gureev.ui.components.AppButton as Button
+import ru.gureev.ui.components.AppFilterChip as FilterChip
+import ru.gureev.ui.components.AppOutlinedButton as OutlinedButton
+import ru.gureev.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +27,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ru.gureev.model.AndroidApp
 import ru.gureev.model.LogLevel
 import ru.gureev.model.LogLine
@@ -62,29 +68,29 @@ internal fun LogcatPage(model: WorkbenchViewModel, state: WorkbenchState, ready:
             ) {
                 Button(
                     model::startLogcat,
-                    Modifier.height(40.dp),
+                    Modifier.height(AppControlHeight),
                     enabled = ready && !active,
                 ) { Text(message("logcat.start")) }
-                OutlinedButton(model::stopLogcat, Modifier.height(40.dp), enabled = active) { Text(message("logcat.stop")) }
+                OutlinedButton(model::stopLogcat, Modifier.height(AppControlHeight), enabled = active) { Text(message("logcat.stop")) }
                 Choices(
                     message("logcat.buffer", filters.buffer),
                     listOf("main", "system", "crash", "events", "radio", "all"),
                     { it },
                     enabled = !active,
-                    modifier = Modifier.height(40.dp),
+                    modifier = Modifier.height(AppControlHeight),
                     selected = model::pickLogBuffer,
                 )
-                LogLevelMenu(filters.levels, model::toggleLogLevel, Modifier.height(40.dp))
+                LogLevelMenu(filters.levels, model::toggleLogLevel, Modifier.height(AppControlHeight))
                 Choices(
                     state.apps.firstOrNull { it.packageName == filters.packageName }?.displayName
                         ?: filters.uid.takeIf(String::isNotEmpty)?.let { message("logcat.selectedUid", it) } ?: message("logcat.allApps"),
                     listOf<AndroidApp?>(null) + state.apps.filter { it.uid != null },
                     { it?.displayName ?: message("logcat.allApps") }, enabled = !active,
-                    modifier = Modifier.width(260.dp).height(40.dp), maxWidth = 260.dp,
+                    modifier = Modifier.height(AppControlHeight), maxWidth = 260.dp,
                     selected = model::pickLogApp,
                 )
                 if (state.apps.isEmpty() && ready && !active) {
-                    TextButton(model::refreshApps, Modifier.height(40.dp), enabled = !busy) { Text(message("logcat.loadApps")) }
+                    TextButton(model::refreshApps, Modifier.height(AppControlHeight), enabled = !busy) { Text(message("logcat.loadApps")) }
                 }
                 LogcatField(
                     value = filters.uid,
@@ -102,15 +108,19 @@ internal fun LogcatPage(model: WorkbenchViewModel, state: WorkbenchState, ready:
                 )
             }
             SupportingText(message("logcat.filterHelp"))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().height(AppControlHeight),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Field(
-                    filters.query, model::setLogQuery, message("logcat.search"), Modifier.weight(1f),
+                    filters.query, model::setLogQuery, message("logcat.search"), Modifier.weight(1f).fillMaxHeight(),
                     hint = message("logcat.searchHint"),
                 )
-                FilterChip(filters.follow, model::toggleLogFollow, { Text(message("logcat.follow")) })
+                FilterChip(filters.follow, model::toggleLogFollow, { Text(message("logcat.follow")) }, Modifier.fillMaxHeight())
                 OutlinedButton({
                     chooseFile(message("logcat.export"), true, "logcat.txt")?.let(model::exportLogcat)
-                }, enabled = filtered.isNotEmpty() && state.activity !is Activity.Running) { Text(message("logcat.exportTxt")) }
+                }, Modifier.fillMaxHeight(), enabled = filtered.isNotEmpty() && state.activity !is Activity.Running) { Text(message("logcat.exportTxt")) }
             }
         }
         Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outlineVariant)) {
@@ -177,13 +187,16 @@ private fun LogcatField(
     hint: String,
     enabled: Boolean,
 ) {
+    val fieldTextStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp)
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        modifier = Modifier.width(104.dp).height(40.dp).semantics { contentDescription = label },
+        modifier = Modifier.width(104.dp).height(AppControlHeight).semantics { contentDescription = label },
         enabled = enabled,
-        placeholder = { Text("$label · $hint", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = {
+            Text("$label · $hint", maxLines = 1, overflow = TextOverflow.Ellipsis, style = fieldTextStyle)
+        },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium,
+        textStyle = fieldTextStyle,
     )
 }

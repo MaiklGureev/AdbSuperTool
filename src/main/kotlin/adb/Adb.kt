@@ -71,9 +71,13 @@ internal class Adb(private val tools: Tools, private val processes: Processes) {
     suspend fun export(serial: String, args: List<String>, target: Path) =
         processes.export(command(serial, args), target)
 
-    fun mirror(serial: String, args: List<String>): Flow<String> {
+    fun mirror(serial: String, args: List<String>, onStart: (Process) -> Unit = {}): Flow<String> {
         val adb = checkNotNull(tools.find(Tool.Adb)) { message("tools.adbFirst") }
         val scrcpy = checkNotNull(tools.find(Tool.Scrcpy)) { message("tools.scrcpyRequired") }
-        return processes.lines(listOf(scrcpy.toString(), "--serial", serial) + args, mapOf("ADB" to adb.toString()))
+        return processes.lines(
+            listOf(scrcpy.toString(), "--serial", serial) + args,
+            mapOf("ADB" to adb.toString()),
+            onStart = onStart,
+        )
     }
 }

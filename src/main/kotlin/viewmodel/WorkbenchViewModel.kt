@@ -34,6 +34,7 @@ import ru.gureev.model.LogLine
 import ru.gureev.model.Tool
 import ru.gureev.shared.AdbShell
 import ru.gureev.shared.AppInfo
+import ru.gureev.shared.Messages
 import ru.gureev.shared.Messages.message
 import ru.gureev.shared.PackageNames
 import java.nio.file.Files
@@ -49,7 +50,8 @@ internal class WorkbenchViewModel(
     private val processes = Processes(logger)
     private val tools = Tools(directory.resolve("tools"), processes)
     private val adb = Adb(tools, processes)
-    private val mutable = MutableStateFlow(WorkbenchState(theme = readTheme()))
+    private val initialLanguage = readLanguage()
+    private val mutable = MutableStateFlow(WorkbenchState(theme = readTheme(), language = initialLanguage))
     val state = mutable.asStateFlow()
     private var selectedSerial: String? = null
     private var refresh: Job? = null
@@ -124,6 +126,18 @@ internal class WorkbenchViewModel(
         }
     }
 
+    fun language(language: Language) {
+        Messages.setLocale(language.locale)
+        mutable.update { it.copy(language = language) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                Files.writeString(directory.resolve("language"), language.name)
+            } catch (failure: java.io.IOException) {
+                logger.warning("Could not save language: ${failure.javaClass.simpleName}")
+            }
+        }
+    }
+
     private fun readTheme(): Theme {
         val file = directory.resolve("theme")
         val value = try {
@@ -132,6 +146,18 @@ internal class WorkbenchViewModel(
             ""
         }
         return Theme.entries.firstOrNull { it.name == value } ?: Theme.System
+    }
+
+    private fun readLanguage(): Language {
+        val file = directory.resolve("language")
+        val value = try {
+            if (Files.isRegularFile(file)) Files.readString(file).trim() else ""
+        } catch (_: java.io.IOException) {
+            ""
+        }
+        return (Language.entries.firstOrNull { it.name == value } ?: Language.System).also {
+            Messages.setLocale(it.locale)
+        }
     }
 
     fun install(tool: Tool) = run(message("tools.installTask", tool.title)) {
@@ -685,7 +711,15 @@ internal class WorkbenchViewModel(
 
     fun startScreen(control: Boolean, audio: Boolean, recording: Path? = null) {
         if (screen?.isActive == true) return
-        mutable.update { it.copy(screen = Activity.Running(message("screen.opening")), screenOutput = "") }
+        mutable.update {
+            it.copy(
+                screen = Activity.Running(message("screen.opening")),
+                screenOutput = "",
+                screenProcessId = null,
+                screenReady = false,
+                screenDetached = !it.screenEmbeddingSupported,
+            )
+        }
         screen = scope.launch {
             try {
                 val args = buildList {
@@ -694,21 +728,48 @@ internal class WorkbenchViewModel(
                     if (!audio) add("--no-audio")
                     recording?.let { addAll(listOf("--record", it.toString())) }
                 }
-                adb.mirror(readySerial(), args).collect { line ->
+                adb.mirror(readySerial(), args, onStart = { process ->
+                    mutable.update { it.copy(screenProcessId = process.pid()) }
+                }).collect { line ->
+                    val opened = isScreenFrameLine(line)
                     mutable.update {
                         it.copy(
-                            screen = if (line.contains("Texture:")) Activity.Running(message("screen.opened")) else it.screen,
+                            screen = if (opened) Activity.Running(message("screen.opened")) else it.screen,
+                            screenReady = it.screenReady || opened,
                             screenOutput = (it.screenOutput + line + "\n").takeLast(MAX_SCREEN_OUTPUT),
                         )
                     }
                 }
                 mutable.update { it.copy(screen = Activity.Done(message("screen.finished"))) }
             } catch (cancelled: CancellationException) {
+                mutable.update { it.copy(screen = Activity.Idle) }
                 throw cancelled
             } catch (failure: Exception) {
                 mutable.update { it.copy(screen = failed("scrcpy", failure)) }
+            } finally {
+                mutable.update {
+                    it.copy(
+                        screenProcessId = null,
+                        screenReady = false,
+                        screenDetached = !it.screenEmbeddingSupported,
+                    )
+                }
             }
         }
+    }
+
+    fun attachScreen() {
+        if (mutable.value.screenActive && mutable.value.screenEmbeddingSupported) {
+            mutable.update { it.copy(screenDetached = false) }
+        }
+    }
+
+    fun detachScreen() {
+        if (mutable.value.screenActive) mutable.update { it.copy(screenDetached = true) }
+    }
+
+    fun stopScreen() {
+        screen?.cancel()
     }
 
     fun stopTask() {

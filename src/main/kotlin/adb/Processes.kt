@@ -17,8 +17,9 @@ internal class Processes(private val logger: Logger) {
         command: List<String>,
         environment: Map<String, String> = emptyMap(),
         input: String? = null,
+        onStart: (Process) -> Unit = {},
     ) = callbackFlow {
-        val process = start(command, environment, input = input)
+        val process = start(command, environment, input = input).also(onStart)
         val reader = launch {
             try {
                 process.inputStream.bufferedReader(Charsets.UTF_8).use { input ->

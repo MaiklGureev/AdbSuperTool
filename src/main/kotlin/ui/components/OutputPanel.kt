@@ -36,7 +36,11 @@ internal fun OutputPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton({ expanded = !expanded }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                AppTextButton(
+                    { expanded = !expanded },
+                    Modifier.height(AppCompactControlHeight),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
                     Text(if (expanded) "▾" else "▸")
                     Spacer(Modifier.width(6.dp))
                     Text(message("output.panel"))
@@ -47,10 +51,10 @@ internal fun OutputPanel(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.weight(1f))
-                TextButton(copy) { Text(message("output.copy")) }
-                TextButton(onSave, enabled = !busy) { Text(message("output.saveShort")) }
-                TextButton(onClear, enabled = !busy) { Text(message("output.clear")) }
-                TextButton({ detached = true }) { Text(message("output.open")) }
+                AppTextButton(copy, Modifier.height(AppCompactControlHeight)) { Text(message("output.copy")) }
+                AppTextButton(onSave, Modifier.height(AppCompactControlHeight), enabled = !busy) { Text(message("output.saveShort")) }
+                AppTextButton(onClear, Modifier.height(AppCompactControlHeight), enabled = !busy) { Text(message("output.clear")) }
+                AppTextButton({ detached = true }, Modifier.height(AppCompactControlHeight)) { Text(message("output.open")) }
             }
             if (expanded) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -91,9 +95,9 @@ private fun OutputDialog(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(message("output.panel"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onCopy) { Text(message("output.copy")) }
-                    TextButton(onSave, enabled = !busy) { Text(message("output.saveShort")) }
-                    TextButton(onClose) { Text(message("output.close")) }
+                    AppTextButton(onCopy, Modifier.height(AppCompactControlHeight)) { Text(message("output.copy")) }
+                    AppTextButton(onSave, Modifier.height(AppCompactControlHeight), enabled = !busy) { Text(message("output.saveShort")) }
+                    AppTextButton(onClose, Modifier.height(AppCompactControlHeight)) { Text(message("output.close")) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 OutputText(output, Modifier.fillMaxWidth().weight(1f))

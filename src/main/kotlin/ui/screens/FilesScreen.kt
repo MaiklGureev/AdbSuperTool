@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
+import ru.gureev.ui.components.AppControlHeight
+import ru.gureev.ui.components.AppButton as Button
+import ru.gureev.ui.components.AppFilterChip as FilterChip
+import ru.gureev.ui.components.AppIconButton as IconButton
+import ru.gureev.ui.components.AppOutlinedButton as OutlinedButton
+import ru.gureev.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -123,7 +129,7 @@ internal fun FilesPage(
                 } else {
                     Surface(
                         onClick = { editPath = true },
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).height(AppControlHeight),
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
@@ -134,7 +140,7 @@ internal fun FilesPage(
                 OutlinedTextField(
                     value = filterInput,
                     onValueChange = { filterInput = it },
-                    modifier = Modifier.width(240.dp).height(40.dp).focusRequester(filterFocus)
+                    modifier = Modifier.width(240.dp).height(AppControlHeight).focusRequester(filterFocus)
                         .semantics { contentDescription = message("files.filter") },
                     enabled = files.entries.isNotEmpty(),
                     placeholder = {
@@ -142,6 +148,7 @@ internal fun FilesPage(
                             "⌕ ${message("files.filter")}: ${message("files.filterHint")}",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     },
                     singleLine = true,
@@ -189,7 +196,7 @@ internal fun FilesPage(
                     showHidden,
                     { showHidden = !showHidden },
                     { Text("👁 ${message("files.hidden")}") },
-                    modifier = Modifier.height(40.dp),
+                    modifier = Modifier.height(AppControlHeight),
                     enabled = files.entries.isNotEmpty(),
                 )
             }
@@ -305,8 +312,8 @@ internal fun FilesPage(
                     )
                 },
                 confirmButton = {
-                    TextButton({ model.deleteFiles(selection); delete = null }) {
-                        Text(message("files.delete"), color = MaterialTheme.colorScheme.error)
+                    TextButton({ model.deleteFiles(selection); delete = null }, danger = true) {
+                        Text(message("files.delete"))
                     }
                 },
                 dismissButton = { TextButton({ delete = null }) { Text(message("common.cancel")) } },

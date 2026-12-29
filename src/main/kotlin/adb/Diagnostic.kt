@@ -2,19 +2,20 @@ package ru.gureev.adb
 
 import ru.gureev.shared.Messages.message
 
-internal enum class Diagnostic(val title: String, vararg command: String) {
-    Properties(message("diagnostics.properties"), "shell", "getprop"),
-    Display(message("diagnostics.display"), "shell", "dumpsys", "display"),
-    Battery(message("diagnostics.battery"), "shell", "dumpsys", "battery"),
-    Memory(message("diagnostics.memory"), "shell", "dumpsys", "meminfo"),
-    Storage(message("diagnostics.storage"), "shell", "df", "-h"),
-    Processes(message("diagnostics.processes"), "shell", "ps", "-A"),
-    Network(message("diagnostics.network"), "shell", "ip", "addr"),
-    Connectivity(message("diagnostics.connectivity"), "shell", "dumpsys", "connectivity"),
-    Users(message("diagnostics.users"), "shell", "pm", "list", "users"),
-    Features(message("diagnostics.features"), "shell", "pm", "list", "features"),
-    Services(message("diagnostics.services"), "shell", "dumpsys", "-l"),
-    Kernel(message("diagnostics.kernel"), "shell", "uname", "-a");
+internal enum class Diagnostic(private val titleKey: String, vararg command: String) {
+    Properties("diagnostics.properties", "shell", "getprop"),
+    Display("diagnostics.display", "shell", "dumpsys", "display"),
+    Battery("diagnostics.battery", "shell", "dumpsys", "battery"),
+    Memory("diagnostics.memory", "shell", "dumpsys", "meminfo"),
+    Storage("diagnostics.storage", "shell", "df", "-h"),
+    Processes("diagnostics.processes", "shell", "ps", "-A"),
+    Network("diagnostics.network", "shell", "ip", "addr"),
+    Connectivity("diagnostics.connectivity", "shell", "dumpsys", "connectivity"),
+    Users("diagnostics.users", "shell", "pm", "list", "users"),
+    Features("diagnostics.features", "shell", "pm", "list", "features"),
+    Services("diagnostics.services", "shell", "dumpsys", "-l"),
+    Kernel("diagnostics.kernel", "shell", "uname", "-a");
 
+    val title: String get() = message(titleKey)
     val args = command.toList()
 }

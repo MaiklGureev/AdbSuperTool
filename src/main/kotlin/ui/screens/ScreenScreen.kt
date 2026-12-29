@@ -3,6 +3,9 @@ package ru.gureev.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
+import ru.gureev.ui.components.AppButton as Button
+import ru.gureev.ui.components.AppFilterChip as FilterChip
+import ru.gureev.ui.components.AppOutlinedButton as OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -42,7 +45,19 @@ internal fun ScreenPage(model: WorkbenchViewModel, state: WorkbenchState, ready:
                 chooseFile(message("screen.saveScreenshot"), true, "android-screen.png")?.let(model::screenshot)
             }, enabled = ready && state.activity !is Activity.Running) { Text(message("screen.screenshot")) }
         }
-        if (running) SupportingText(message("screen.closeHelp"))
+        if (state.screenActive) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.screenEmbeddingSupported) {
+                    OutlinedButton(if (state.screenDetached) model::attachScreen else model::detachScreen) {
+                        Text(message(if (state.screenDetached) "screen.attach" else "screen.detach"))
+                    }
+                }
+                OutlinedButton(model::stopScreen) { Text(message("screen.stop")) }
+            }
+            SupportingText(message(if (state.screenDetached) "screen.detachedHelp" else "screen.embeddedHelp"))
+        } else if (running) {
+            SupportingText(message("screen.closeHelp"))
+        }
         if (Tool.Scrcpy !in state.paths) {
             OutlinedButton({ model.install(Tool.Scrcpy) }, enabled = state.activity !is Activity.Running) { Text(message("screen.installScrcpy")) }
         }

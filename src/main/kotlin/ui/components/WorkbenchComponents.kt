@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ru.gureev.model.Device
 import ru.gureev.shared.Messages.message
 import ru.gureev.viewmodel.Activity
@@ -77,9 +78,18 @@ internal fun Field(
     hint: String? = null,
     onSubmit: (() -> Unit)? = null,
 ) {
+    val fieldTextStyle = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp)
     OutlinedTextField(
-        value, onChange, modifier, enabled = enabled, label = { Text(label) }, singleLine = true,
-        placeholder = hint?.let { { Text(it) } },
+        value = value,
+        onValueChange = onChange,
+        modifier = modifier.height(AppControlHeight),
+        enabled = enabled,
+        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
+        placeholder = hint?.let {
+            { Text(it, style = fieldTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        },
+        singleLine = true,
+        textStyle = fieldTextStyle,
         keyboardOptions = KeyboardOptions(imeAction = if (onSubmit == null) ImeAction.Default else ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onSubmit?.invoke() }),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
@@ -89,11 +99,15 @@ internal fun Field(
 @Composable
 internal fun <T> Choices(
     label: String, items: List<T>, title: (T) -> String, enabled: Boolean = true,
-    modifier: Modifier = Modifier, maxWidth: Dp = 285.dp, selected: (T) -> Unit,
+    modifier: Modifier = Modifier, maxWidth: Dp = 285.dp, fillWidth: Boolean = false, selected: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        OutlinedButton({ expanded = true }, modifier = Modifier.widthIn(max = maxWidth), enabled = enabled && items.isNotEmpty()) {
+    Box(if (fillWidth) modifier.fillMaxWidth() else modifier) {
+        AppOutlinedButton(
+            { expanded = true },
+            modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier).widthIn(max = maxWidth),
+            enabled = enabled && items.isNotEmpty(),
+        ) {
             Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (items.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))

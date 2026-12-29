@@ -9,6 +9,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import ru.gureev.ui.components.AppControlHeight
+import ru.gureev.ui.components.AppButton as Button
+import ru.gureev.ui.components.AppFilledTonalButton as FilledTonalButton
+import ru.gureev.ui.components.AppFilterChip as FilterChip
+import ru.gureev.ui.components.AppIconButton as IconButton
+import ru.gureev.ui.components.AppOutlinedButton as OutlinedButton
+import ru.gureev.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,13 +107,14 @@ internal fun AppsPage(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    modifier = Modifier.weight(1f).height(56.dp)
+                    modifier = Modifier.weight(1f).height(AppControlHeight)
                         .semantics { contentDescription = message("apps.search") },
                     placeholder = {
                         Text(
                             "⌕ ${message("apps.search")} · ${message("apps.searchHint")}",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     },
                     singleLine = true,
@@ -120,17 +128,17 @@ internal fun AppsPage(
                     Button({
                         val picks = chooseApkPaths()
                         if (picks.isNotEmpty()) model.importApks(picks)
-                    }, enabled = controls, modifier = Modifier.height(56.dp)) { Text("+ ${message("apps.install")}") }
+                    }, enabled = controls, modifier = Modifier.height(AppControlHeight)) { Text("+ ${message("apps.install")}") }
                 }
                 OutlinedButton({
                     chooseExportDirectory()?.let { model.exportApks(exportable, it) }
-                }, enabled = controls && exportable.isNotEmpty(), modifier = Modifier.height(56.dp)) {
+                }, enabled = controls && exportable.isNotEmpty(), modifier = Modifier.height(AppControlHeight)) {
                     Text("↓ ${message("apps.export", exportable.size)}")
                 }
                 OutlinedButton(
                     onClick = model::refreshApps,
                     enabled = controls && !state.appsLoading,
-                    modifier = Modifier.height(56.dp),
+                    modifier = Modifier.height(AppControlHeight),
                     contentPadding = PaddingValues(horizontal = 14.dp),
                 ) {
                     if (state.appsLoading) {
@@ -430,10 +438,7 @@ private fun AppInspector(
                                 onClick = { if (app.disabled) onAction(AppAction.Enable) else onDanger(AppAction.Disable) },
                                 enabled = controls,
                                 modifier = Modifier.weight(1f),
-                                colors = if (app.disabled) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
+                                danger = !app.disabled,
                             ) { Text(message(if (app.disabled) "apps.enable" else "apps.disable")) }
                         }
                         OutlinedButton({ onAction(AppAction.Details) }, enabled = controls, modifier = Modifier.fillMaxWidth()) {
@@ -455,14 +460,14 @@ private fun AppInspector(
                             { onDanger(AppAction.ClearData) },
                             enabled = controls,
                             modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        ) { Text(message("apps.clearData"), color = MaterialTheme.colorScheme.error) }
+                            danger = true,
+                        ) { Text(message("apps.clearData")) }
                         OutlinedButton(
                             { onDanger(AppAction.Uninstall) },
                             enabled = controls,
                             modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        ) { Text(message("apps.uninstall"), color = MaterialTheme.colorScheme.error) }
+                            danger = true,
+                        ) { Text(message("apps.uninstall")) }
                     }
                 }
 

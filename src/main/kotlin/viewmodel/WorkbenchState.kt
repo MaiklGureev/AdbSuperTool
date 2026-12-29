@@ -10,8 +10,19 @@ import ru.gureev.model.Tool
 import ru.gureev.shared.LogFiltering
 import ru.gureev.shared.Messages.message
 import java.nio.file.Path
+import java.util.Locale
 
-internal enum class Theme(val title: String) { System(message("theme.system")), Light(message("theme.light")), Dark(message("theme.dark")) }
+internal enum class Theme(private val titleKey: String) {
+    System("theme.system"), Light("theme.light"), Dark("theme.dark");
+
+    val title: String get() = message(titleKey)
+}
+
+internal enum class Language(val locale: Locale?, private val titleKey: String) {
+    System(null, "language.system"), Russian(Locale.forLanguageTag("ru"), "language.russian"), English(Locale.ENGLISH, "language.english");
+
+    val title: String get() = message(titleKey)
+}
 
 internal sealed interface DeviceState {
     data object Loading : DeviceState
@@ -43,12 +54,23 @@ internal data class WorkbenchState(
     val files: FileBrowserState = FileBrowserState(),
     val output: String = "",
     val screenOutput: String = "",
+    val screenProcessId: Long? = null,
+    val screenReady: Boolean = false,
+    val screenDetached: Boolean = false,
+    val screenEmbeddingSupported: Boolean = System.getProperty("os.name").startsWith("Windows"),
     val logs: List<LogLine> = emptyList(),
     val logFilters: LogcatFilters = LogcatFilters(),
     val theme: Theme = Theme.System,
+    val language: Language = Language.System,
 ) {
     val device: Device? get() = (devices as? DeviceState.Available)?.selected
+    val screenActive: Boolean get() = screen is Activity.Running && screenReady && screenProcessId != null
+    val screenEmbedded: Boolean get() = screenActive && screenEmbeddingSupported && !screenDetached
 }
+
+internal fun isScreenFrameLine(line: String): Boolean = SCREEN_FRAME_PATTERN.containsMatchIn(line)
+
+private val SCREEN_FRAME_PATTERN = Regex("""\btexture(?:\s*\([^)]*\))?:\s*\d+x\d+""", RegexOption.IGNORE_CASE)
 
 internal data class FileClipboard(val path: String, val name: String, val isDirectory: Boolean)
 

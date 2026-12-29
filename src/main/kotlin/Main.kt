@@ -3,7 +3,7 @@ package ru.gureev
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import ru.gureev.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -58,16 +58,18 @@ fun main() {
                     state = rememberWindowState(width = 1220.dp, height = 800.dp),
                 ) {
                     window.minimumSize = Dimension(920, 600)
-                    DesktopTheme(dark) {
-                        WorkbenchScreen(model, state)
-                        if (confirmClose) {
-                            AlertDialog(
-                                onDismissRequest = { confirmClose = false },
-                                title = { Text(message("app.close.title")) },
-                                text = { Text(message("app.close.recording")) },
-                                confirmButton = { TextButton(::exitApplication) { Text(message("app.close.confirm")) } },
-                                dismissButton = { TextButton({ confirmClose = false }) { Text(message("app.close.back")) } },
-                            )
+                    key(state.language) {
+                        DesktopTheme(dark) {
+                            WorkbenchScreen(model, state)
+                            if (confirmClose) {
+                                AlertDialog(
+                                    onDismissRequest = { confirmClose = false },
+                                    title = { Text(message("app.close.title")) },
+                                    text = { Text(message("app.close.recording")) },
+                                    confirmButton = { TextButton(::exitApplication) { Text(message("app.close.confirm")) } },
+                                    dismissButton = { TextButton({ confirmClose = false }) { Text(message("app.close.back")) } },
+                                )
+                            }
                         }
                     }
                 }

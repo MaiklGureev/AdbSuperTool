@@ -11,6 +11,9 @@ import ru.gureev.model.Tool
 import ru.gureev.shared.AppInfo
 import ru.gureev.shared.Messages.message
 import ru.gureev.ui.components.Panel
+import ru.gureev.ui.components.AppButton as Button
+import ru.gureev.ui.components.AppOutlinedButton as OutlinedButton
+import ru.gureev.ui.components.AppTextButton as TextButton
 import ru.gureev.ui.components.StatusLabel
 import ru.gureev.ui.components.SupportingText
 import ru.gureev.viewmodel.WorkbenchState

@@ -1,5 +1,9 @@
 package ru.gureev.ui
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,11 +11,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.awt.Cursor
 import ru.gureev.model.Tool
 import ru.gureev.shared.Messages.message
 import ru.gureev.ui.components.ActivityText
+import ru.gureev.ui.components.AppCompactControlHeight
+import ru.gureev.ui.components.AppTextButton as TextButton
 import ru.gureev.ui.components.OutputPanel
+import ru.gureev.ui.components.ScreenMirrorPanel
 import ru.gureev.ui.components.StatusLabel
 import ru.gureev.ui.components.chooseFile
 import ru.gureev.ui.screens.*
@@ -23,8 +38,13 @@ import ru.gureev.viewmodel.WorkbenchViewModel
 internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
     var page by remember { mutableStateOf(Page.Devices) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Row {
-            Navigation(page, state.theme, { page = it }, model::theme)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val minimumMirrorWidth = 280.dp
+            val maximumMirrorWidth = (maxWidth * 0.75f).coerceAtLeast(minimumMirrorWidth)
+            var mirrorWidth by remember { mutableStateOf(340.dp) }
+            val currentMirrorWidth = mirrorWidth.coerceIn(minimumMirrorWidth, maximumMirrorWidth)
+            Row {
+                Navigation(page, state.theme, state.language, { page = it }, model::theme, model::language)
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 DeviceBar(state, model::select)
@@ -82,7 +102,7 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) { ActivityText(state.activity) }
-                        if (busy) TextButton(model::stopTask) { Text(message("common.cancel")) }
+                        if (busy) TextButton(model::stopTask, Modifier.height(AppCompactControlHeight)) { Text(message("common.cancel")) }
                         for (tool in Tool.entries) {
                             StatusLabel(
                                 label = tool.title,
@@ -93,6 +113,48 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
                     }
                 }
             }
+                if (state.screenEmbedded && state.screenProcessId != null) {
+                    ScreenMirrorResizeHandle(
+                        onResize = { delta ->
+                            mirrorWidth = (currentMirrorWidth - delta).coerceIn(minimumMirrorWidth, maximumMirrorWidth)
+                        },
+                    )
+                    ScreenMirrorPanel(
+                        processId = state.screenProcessId,
+                        onDetach = model::detachScreen,
+                        onStop = model::stopScreen,
+                        modifier = Modifier.width(currentMirrorWidth).fillMaxHeight(),
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun ScreenMirrorResizeHandle(onResize: (Dp) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val density = LocalDensity.current
+    val currentOnResize by rememberUpdatedState(onResize)
+    Box(
+        Modifier
+            .width(12.dp)
+            .fillMaxHeight()
+            .hoverable(interaction)
+            .pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)))
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    currentOnResize(with(density) { dragAmount.x.toDp() })
+                }
+            }
+            .semantics { contentDescription = message("screen.resize") },
+    ) {
+        VerticalDivider(
+            modifier = Modifier.align(Alignment.Center),
+            thickness = if (hovered) 3.dp else 1.dp,
+            color = if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        )
     }
 }

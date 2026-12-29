@@ -20,25 +20,47 @@ import ru.gureev.model.Device
 import ru.gureev.model.DeviceFileKind
 import ru.gureev.model.LogLevel
 import ru.gureev.shared.AppInfo
+import ru.gureev.shared.Messages
 import ru.gureev.shared.AdbShell.arguments as commandArguments
 import ru.gureev.shared.AdbShell.quote as shellArgument
 import ru.gureev.shared.ArchiveEntries.resolve as archiveEntry
 import ru.gureev.shared.LogFiltering.apply as filterLogLines
 import ru.gureev.shared.Messages.message
+import ru.gureev.adb.Diagnostic
+import ru.gureev.ui.Page
+import ru.gureev.viewmodel.Activity
 import ru.gureev.viewmodel.AppAction
 import ru.gureev.viewmodel.FileBrowserState
 import ru.gureev.viewmodel.FileNavigation
 import ru.gureev.viewmodel.LogcatFilters
+import ru.gureev.viewmodel.Theme
+import ru.gureev.viewmodel.WorkbenchState
+import ru.gureev.viewmodel.isScreenFrameLine
 import ru.gureev.viewmodel.navigate
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Locale
+import java.util.ResourceBundle
 import java.util.logging.Logger
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AdbTest {
+    @BeforeTest
+    fun useRussianMessages() {
+        Messages.setLocale(Locale.forLanguageTag("ru"))
+    }
+
+    @AfterTest
+    fun restoreSystemMessages() {
+        Messages.setLocale(null)
+    }
+
     @Test
     fun applicationVersionIsInjectedFromGradle() {
         assertTrue(AppInfo.version.matches(Regex("\\d+\\.\\d+\\.\\d+")))
@@ -50,6 +72,22 @@ class AdbTest {
         assertEquals("Экспорт APK (2)", message("apps.export", 2))
         assertEquals("Строк: 1 из 23 · буфер 5000", message("logcat.lineCount", 1, 23, 5000))
     }
+
+    @Test
+    fun englishLocaleIsCompleteAndUpdatesDynamicTitles() {
+        val russian = ResourceBundle.getBundle("i18n/messages", Locale.ROOT)
+        val english = ResourceBundle.getBundle("i18n/messages", Locale.ENGLISH)
+        assertEquals(russian.keySet(), english.keySet())
+        Messages.setLocale(Locale.ENGLISH)
+        assertEquals("Export APK (2)", message("apps.export", 2))
+        assertEquals("Lines: 1 of 23 · buffer 5000", message("logcat.lineCount", 1, 23, 5000))
+        assertEquals("Apps", Page.Apps.title)
+        assertEquals("Dark", Theme.Dark.title)
+        assertEquals("Uninstalling app", AppAction.Uninstall.title)
+        assertEquals("Kernel", Diagnostic.Kernel.title)
+        assertEquals("Verbose", LogLevel.Verbose.title)
+    }
+
     @Test
     fun parsesUnauthorizedAndAdbPermissionErrors() {
         val devices = parseDevices(
@@ -292,10 +330,34 @@ class AdbTest {
     }
 
     @Test
+    fun embeddedScreenIsVisibleOnlyForAttachedRunningStream() {
+        val state = WorkbenchState(
+            screen = Activity.Running("scrcpy"),
+            screenProcessId = 42,
+            screenReady = true,
+            screenEmbeddingSupported = true,
+        )
+        assertTrue(state.screenActive)
+        assertTrue(state.screenEmbedded)
+        assertFalse(state.copy(screenDetached = true).screenEmbedded)
+        assertFalse(state.copy(screenReady = false).screenEmbedded)
+        assertFalse(state.copy(screenProcessId = null).screenEmbedded)
+        assertFalse(state.copy(screenEmbeddingSupported = false).screenEmbedded)
+        assertFalse(state.copy(screen = Activity.Done("scrcpy")).screenActive)
+        assertTrue(isScreenFrameLine("INFO: Initial texture: 1080x2400"))
+        assertTrue(isScreenFrameLine("INFO: Texture: 1080x2400"))
+        assertTrue(isScreenFrameLine("INFO: Texture (D3D11VA): 1232x2720"))
+        assertFalse(isScreenFrameLine("INFO: Renderer: direct3d"))
+    }
+
+    @Test
     fun capturesProcessOutputAndReportsNonzeroExit(): Unit = runBlocking {
         val java = Path.of(System.getProperty("java.home"), "bin", if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java")
         val processes = Processes(Logger.getAnonymousLogger())
-        assertTrue(processes.lines(listOf(java.toString(), "-version")).toList().any { "version" in it })
+        var processId: Long? = null
+        val output = processes.lines(listOf(java.toString(), "-version"), onStart = { processId = it.pid() }).toList()
+        assertTrue(output.any { "version" in it })
+        assertTrue(processId != null && processId!! > 0)
         assertFailsWith<IllegalStateException> {
             processes.lines(listOf(java.toString(), "--adbsupertool-invalid-option")).toList()
         }

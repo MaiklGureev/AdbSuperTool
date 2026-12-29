@@ -2,9 +2,11 @@ package ru.gureev.model
 
 import ru.gureev.shared.Messages.message
 
-internal enum class LogLevel(val code: Char, val title: String) {
-    Verbose('V', message("logcat.level.verbose")), Debug('D', message("logcat.level.debug")), Info('I', message("logcat.level.info")),
-    Warn('W', message("logcat.level.warn")), Error('E', message("logcat.level.error")), Fatal('F', message("logcat.level.fatal")),
+internal enum class LogLevel(val code: Char, private val titleKey: String) {
+    Verbose('V', "logcat.level.verbose"), Debug('D', "logcat.level.debug"), Info('I', "logcat.level.info"),
+    Warn('W', "logcat.level.warn"), Error('E', "logcat.level.error"), Fatal('F', "logcat.level.fatal");
+
+    val title: String get() = message(titleKey)
 }
 
 internal data class LogLine(val text: String, val level: LogLevel?) {

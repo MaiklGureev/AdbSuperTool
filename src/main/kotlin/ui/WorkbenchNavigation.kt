@@ -24,22 +24,34 @@ import ru.gureev.ui.components.Choices
 import ru.gureev.ui.components.StatusLabel
 import ru.gureev.ui.components.deviceStatus
 import ru.gureev.viewmodel.DeviceState
+import ru.gureev.viewmodel.Language
 import ru.gureev.viewmodel.Theme
 import ru.gureev.viewmodel.WorkbenchState
 
-internal enum class Section(val title: String) {
-    Connection(message("navigation.connection")), Device(message("navigation.device")), Debug(message("navigation.debug")), Setup(message("navigation.setup")),
+internal enum class Section(private val titleKey: String) {
+    Connection("navigation.connection"), Device("navigation.device"), Debug("navigation.debug"), Setup("navigation.setup");
+
+    val title: String get() = message(titleKey)
 }
 
-internal enum class Page(val title: String, val section: Section) {
-    Devices(message("navigation.devices"), Section.Connection),
-    Apps(message("navigation.apps"), Section.Device), Screen(message("navigation.screen"), Section.Device), Files(message("navigation.files"), Section.Device),
-    Logs(message("navigation.logcat"), Section.Debug), Diagnostics(message("navigation.diagnostics"), Section.Debug), Console(message("navigation.console"), Section.Debug),
-    Tools(message("navigation.tools"), Section.Setup),
+internal enum class Page(private val titleKey: String, val section: Section) {
+    Devices("navigation.devices", Section.Connection),
+    Apps("navigation.apps", Section.Device), Screen("navigation.screen", Section.Device), Files("navigation.files", Section.Device),
+    Logs("navigation.logcat", Section.Debug), Diagnostics("navigation.diagnostics", Section.Debug), Console("navigation.console", Section.Debug),
+    Tools("navigation.tools", Section.Setup);
+
+    val title: String get() = message(titleKey)
 }
 
 @Composable
-internal fun Navigation(page: Page, theme: Theme, navigate: (Page) -> Unit, changeTheme: (Theme) -> Unit) {
+internal fun Navigation(
+    page: Page,
+    theme: Theme,
+    language: Language,
+    navigate: (Page) -> Unit,
+    changeTheme: (Theme) -> Unit,
+    changeLanguage: (Language) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surface, modifier = Modifier.width(224.dp).fillMaxHeight()) {
         Column {
@@ -92,8 +104,11 @@ internal fun Navigation(page: Page, theme: Theme, navigate: (Page) -> Unit, chan
                 }
             }
             HorizontalDivider()
+            Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp)) {
+                Choices(message("language.label", language.title), Language.entries, Language::title, fillWidth = true, selected = changeLanguage)
+            }
             Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Choices(message("theme.label", theme.title), Theme.entries, Theme::title, selected = changeTheme)
+                Choices(message("theme.label", theme.title), Theme.entries, Theme::title, fillWidth = true, selected = changeTheme)
             }
             Text(
                 message("app.version", AppInfo.version),
