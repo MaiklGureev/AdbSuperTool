@@ -1,47 +1,152 @@
 # AdbSuperTool
 
-Kotlin и Compose Desktop для работы с Android через ADB и scrcpy. Целевые платформы — Windows и Linux x64.
+**English** | [Русская документация](README.ru.md)
 
-## Запуск и упаковка
+A desktop Android management application built with **Kotlin, Compose Desktop and coroutines**. Manage ADB devices and applications, browse device files, stream Logcat and control the Android screen through scrcpy on **Windows and Linux x64**.
 
-Для сборки нужен JDK 17. Установщикам и portable-архивам отдельная Java не нужна.
+[Download a release](https://github.com/MaiklGureev/AdbSuperTool/releases) · [Documentation](#using-the-application) · [Android setup](#connect-an-android-device) · [MIT license](LICENSE)
 
-| Платформа | Запуск | Тесты и упаковка |
-|---|---|---|
-| Windows | `.\gradlew.bat run` | `.\gradlew.bat test packagePortable packageMsi` |
-| Linux | `bash ./gradlew run` | `bash ./gradlew test packagePortable packageDeb` |
+Native distributions include their own Java runtime: **users do not need a system JDK or JRE**. ADB and scrcpy can be downloaded from the application. The interface supports English and Russian, remembers the selected language and offers light and dark themes.
 
-Portable-архивы появятся в `build/distributions`, установщики — в `build/compose/binaries/main`. Распакуйте portable-архив целиком в папку с правом записи и запустите `AdbSuperTool.exe` на Windows или `bin/AdbSuperTool` на Linux. Настройки, скачанные инструменты и журнал portable-версии находятся в `portable-data` рядом с `portable.marker`.
+## Screenshots
 
-Workflow **Desktop packages** собирает артефакты на Windows и Linux при ручном запуске или отправке тега `v*`. Скачать их можно со страницы завершённого запуска GitHub Actions.
+Windows, dark theme. Each view keeps the embedded Android screen available on the right.
+
+**Applications** — search, filters, package actions and the collapsible ADB output.
+
+![Application manager with an embedded Android screen](docs/images/apps-dark.png)
+
+<details>
+<summary>More screenshots: Android screen, files, Logcat, ADB console, diagnostics and light theme</summary>
+
+**Android screen** — embedded scrcpy streaming with resize, detach and stop controls.
+
+![Android screen streaming controls](docs/images/screen-dark.png)
+
+**Files** — folder navigation, quick access, file actions and remote permissions.
+
+![Android file manager](docs/images/files-dark.png)
+
+**Logcat** — stream controls, application and process filters, search and TXT export.
+
+![Logcat streaming and filtering](docs/images/logcat-dark.png)
+
+**ADB console** — direct ADB arguments, host commands and built-in ADB help with shared output.
+
+![ADB console and command output](docs/images/console-dark.png)
+
+**Diagnostics** — selectable device reports, TXT export and bugreport ZIP generation.
+
+![Android diagnostics and shared output](docs/images/diagnostics-dark.png)
+
+**Light theme** — the application manager with the Russian interface.
+
+![AdbSuperTool light theme](docs/images/windows-main.png)
+
+</details>
+
+## Features
+
+- **Devices and tools:** USB and wireless ADB, wireless pairing, device selection, tool discovery in Android SDK/PATH and built-in downloads for missing ADB/scrcpy components.
+- **Applications:** search and filters, user/system/disabled groups, package names and icons, launch/stop, enable/disable, package details, Android settings, APK paths, APK import/export, confirmed data clearing and uninstallation.
+- **File manager:** nested folder navigation, Back/Forward/Up history, breadcrumbs, editable address bar, filtering, hidden files, quick access, multi-selection, upload/download, recursive copy and delete, rename, new folders and a right-click context menu.
+- **Android screen:** interactive scrcpy streaming, view-only mode, audio, screenshots and video recording. On Windows, the stream can be embedded in a resizable right panel without blocking navigation.
+- **Logcat:** application/UID and PID filters, streaming controls, level filtering and search across the latest 5,000 lines, plus TXT export.
+- **ADB console and diagnostics:** direct ADB arguments, host commands, device/network diagnostics and a shared operation output.
+- **Desktop experience:** collapsible bottom output with a separate large viewer, saved language/theme preferences, operation cancellation and an application log.
+
+## Run from source
+
+Install **JDK 17**. The Gradle wrapper is included; the first build needs network access to download Gradle and Maven dependencies.
+
+Windows:
+
+```powershell
+.\gradlew.bat run
+```
+
+Linux:
+
+```sh
+bash ./gradlew run
+```
 
 ### IntelliJ IDEA Community Edition 2024.3.5
 
-Откройте корневую папку проекта и дождитесь импорта Gradle. В проекте сохранены общие настройки для JDK `corretto-17`, Gradle Wrapper и конфигурации **AdbSuperTool: build**, **AdbSuperTool: run**, **AdbSuperTool: test** в меню **Run**. Если IDE не нашла JDK автоматически, выберите любой JDK 17 в **File → Project Structure → Project → SDK** и в **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JVM**. После изменения `build.gradle.kts` выполните **Reload All Gradle Projects**.
+Open the project root and wait for Gradle import. The repository includes shared **AdbSuperTool: build**, **AdbSuperTool: run** and **AdbSuperTool: test** run configurations. Select any JDK 17 under **File → Project Structure → Project → SDK** and **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JVM** if it is not detected automatically. After changing `build.gradle.kts`, run **Reload All Gradle Projects**.
 
-## Подключение устройства
+## Prepare local tools
 
-1. Включите отладку по USB или беспроводную отладку в настройках разработчика Android.
-2. Откройте **Инструменты**. Приложение ищет ADB в Android SDK и PATH, а scrcpy в PATH. Кнопка **Скачать** устанавливает отсутствующий инструмент в папку данных приложения.
-3. Выберите устройство. Для беспроводной отладки порт сопряжения и порт подключения берутся из разных экранов Android.
-4. В разделе **Экран** нажмите **Открыть и управлять**. Мышь и клавиатура работают в окне scrcpy. Для просмотра без ввода включите **Только просмотр**. Чтобы завершить и сохранить видеозапись, закройте окно scrcpy.
+Open **Tools** to inspect ADB and scrcpy availability. The application searches for ADB in the Android SDK and PATH, and for scrcpy in PATH. Use **Download** to install a missing tool into the application data directory.
 
-Загрузка ADB использует [Google Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Для scrcpy используется [релиз v5.2](https://github.com/Genymobile/scrcpy/releases/tag/v5.2) с проверкой SHA‑256. Для распаковки scrcpy на Linux нужен `tar`. Для USB на Linux могут понадобиться [правила udev](https://developer.android.com/studio/run/device).
+ADB downloads use [Google Platform-Tools](https://developer.android.com/tools/releases/platform-tools). scrcpy downloads use [release v5.2](https://github.com/Genymobile/scrcpy/releases/tag/v5.2) with SHA-256 verification. Extracting scrcpy on Linux requires `tar`; USB access may also require [udev rules](https://developer.android.com/studio/run/device).
 
-Встроенная ADB-консоль принимает аргументы без начального `adb`. Для хостовых команд выберите **Команда для хоста**. Из консоли доступны команды установленной версии ADB. Для интерактивного сеанса `adb shell` используйте системный терминал.
+## Connect an Android device
 
-В **Logcat** выберите приложение или введите UID вручную. Поле PID ограничивает журнал конкретным процессом. Кнопки **Старт** и **Стоп** управляют потоком. Меню уровней и поиск применяются к буферу последних 5 000 строк и к экспорту TXT.
+1. Enable USB debugging or wireless debugging in Android developer options.
+2. Open **Tools**, prepare ADB/scrcpy if necessary, and select the device.
+3. For wireless debugging, note that Android shows the pairing port and connection port on different screens.
+4. Open **Screen** and choose **Open and control** to start scrcpy.
 
-В разделе **Файлы** одиночный щелчок выделяет объект, двойной щелчок по папке открывает её. Стрелки **Назад**, **Вперёд** и **Вверх** работают как в Проводнике Windows. Адресная строка показывает кликабельные сегменты пути; щелчок по свободному месту или **Ctrl+L** включает ручной ввод с переходом по Enter. **Ctrl+F** переводит фокус в фильтр текущего каталога. Скрытые объекты можно включить отдельным переключателем, а частые каталоги доступны в полосе быстрого доступа.
+On Windows, the stream opens in the right panel and remains visible when switching sections. Drag its left divider to resize the panel. **Detach** returns scrcpy to a separate window without restarting the stream; **Embed** pins it back. Mouse and keyboard control work in both modes. Enable **View only** to disable input. Stop the stream or close scrcpy to finish and save a recording.
 
-Основные действия вынесены на панель: создание папки, загрузка локального файла, скачивание и удаление выбранных объектов. Чекбоксы позволяют выделить несколько файлов и папок, а чекбокс в заголовке — все видимые объекты; для нескольких файлов скачивание выполняется в выбранную локальную папку. Копирование, вставка и переименование находятся в меню **Ещё**. Полный набор действий также доступен в контекстном меню по правому щелчку на строке. Копирование и удаление каталогов выполняется рекурсивно. В нижней строке отображаются количество объектов, число выделенных и свободное место в текущей файловой системе. При ошибке `Permission denied` приложение показывает путь и причину отказа отдельным понятным сообщением, сохраняя исходный ответ ADB в выводе.
+## Using the application
 
-Раздел **Приложения** использует двухколоночный макет: слева находятся поиск, фильтры «Все», «Пользовательские», «Системные» и «Отключённые», а также растягиваемый список пакетов. Щелчок по строке открывает инспектор справа с вкладками «Действия» и «Детали». На вкладке действий доступны запуск, остановка, отключение или включение, полный `dumpsys package`, системные настройки Android, пути APK и экспорт. Очистка данных и удаление находятся там же, выделены цветом и требуют подтверждения. Для выбранного пакета через `dumpsys package` и `pm path` загружаются версия, min/target SDK, даты установки и обновления, пути APK и запрошенные разрешения; сведения кэшируются до обновления списка. Чекбоксы предназначены для массового экспорта в выбранную папку. Одиночный APK сохраняется как `packageName.apk`, комплект — как папка `packageName` с `base.apk` и split APK. Для импорта можно выбрать одновременно несколько APK и папок с комплектами. Названия пользовательских и системных приложений читает Android PackageManager на подключённом устройстве. Там же формируются PNG-иконки, включая адаптивные и векторные; они кэшируются до обновления списка, а при ошибке показывается нейтральный значок. Во время первоначальной загрузки отображается индикатор, а кнопка «Обновить» вручную перечитывает список, названия и иконки.
+### Applications
 
-Исходник помощника находится в `src/android-helper/java`. Для пересборки `src/main/resources/android/app-labels.jar` скомпилируйте `AppLabels.java` и `AppIcons.java` через `javac --release 8 -cp <android.jar> -d <временная папка>`, затем передайте полученные классы в `d8 --release --min-api 23 --lib <android.jar> --output src/main/resources/android/app-labels.jar`. Обычная сборка Desktop использует готовый JAR и не требует Android SDK.
+The two-column layout contains search, filters and a resizable package list on the left, and an inspector with **Actions** and **Details** tabs on the right. Available actions include launch, stop, enable/disable, full `dumpsys package` output, Android app settings, APK paths and APK export. Data clearing and uninstallation require confirmation.
 
-Журнал приложения находится в `logs/application-0.log` и ротируется. Папка открывается из раздела **Инструменты**. В установленной версии данные лежат в `%LOCALAPPDATA%/AdbSuperTool` на Windows или в `$XDG_DATA_HOME/AdbSuperTool` (обычно `~/.local/share/AdbSuperTool`) на Linux.
+Package details include version, minimum/target SDK, installation/update dates, APK paths and requested permissions. Details are cached until the list is refreshed. Checkboxes support bulk APK export into a selected folder. A single APK is saved as `packageName.apk`; an APK bundle is saved as a `packageName` folder containing `base.apk` and split APKs. Import accepts multiple APK files and bundle folders.
 
-## Локализация
+Android PackageManager supplies application names and generates PNG icons, including adaptive and vector icons. Names and icons are cached until manual refresh. A loading indicator is shown during the initial load, and a neutral fallback icon is used if icon generation fails.
 
-Базовый русский текст находится в `src/main/resources/i18n/messages.properties`. Для новой локали добавьте файл наподобие `messages_en.properties` с теми же ключами. Сохраняйте файл в UTF‑8 и используйте параметры `{0}`, `{1}` в строках, где они есть в исходном тексте. Для отсутствующих ключей используется базовый файл.
+### Files
+
+Single-click selects an item; double-click opens a folder. **Back**, **Forward** and **Up** behave like Windows Explorer. The address bar provides clickable breadcrumbs; click empty space or press **Ctrl+L** to enter a path manually and navigate with Enter. Press **Ctrl+F** to focus the current-folder filter.
+
+The toolbar contains new-folder, upload, download and delete actions. Checkboxes select multiple files/folders, including all visible items. Copy, paste and rename are available under **More** and in the right-click context menu. Copying and deleting directories is recursive. The status line shows item/selection counts and free space. Permission errors include the affected path and a readable explanation while preserving the original ADB response in the output.
+
+### Logcat and ADB console
+
+In **Logcat**, select an application or enter its UID manually; optionally restrict output to a PID. **Start** and **Stop** control streaming. Level filters and search apply to the latest 5,000 buffered lines and TXT export.
+
+The **ADB console** accepts arguments without a leading `adb`. Select **Host command** for a local command. The console supports the installed ADB version's non-interactive commands; use a system terminal for an interactive `adb shell` session.
+
+### Output and logs
+
+Command output appears in a shared collapsible bottom panel and can be opened in a separate large dialog. The application log is stored in `logs/application-0.log` and rotated automatically; open its folder from **Tools**.
+
+## Test and package
+
+| Platform | Run | Tests and packages |
+| --- | --- | --- |
+| Windows | `.\gradlew.bat run` | `.\gradlew.bat test packagePortable packageMsi` |
+| Linux | `bash ./gradlew run` | `bash ./gradlew test packagePortable packageDeb` |
+
+Portable archives are written to `build/distributions`; installers are written to `build/compose/binaries/main`. Extract the complete portable archive into a writable directory and run `AdbSuperTool.exe` on Windows or `bin/AdbSuperTool` on Linux. Portable settings, downloaded tools and logs are stored in `portable-data` next to `portable.marker`.
+
+The **Desktop packages** GitHub Actions workflow builds Windows and Linux artifacts when started manually or when a `v*` tag is pushed. Download artifacts from the completed workflow run.
+
+## Sessions and storage
+
+Installed builds store data in `%LOCALAPPDATA%/AdbSuperTool` on Windows and `$XDG_DATA_HOME/AdbSuperTool` (usually `~/.local/share/AdbSuperTool`) on Linux. Portable builds use the local `portable-data` directory instead.
+
+## Localization
+
+The default Russian strings are in `src/main/resources/i18n/messages.properties`; English strings are in `messages_en.properties`. The **Language / Язык** selector in the main sidebar supports System, Russian and English and saves the selection between launches.
+
+When adding strings, keep the same keys in both files, use UTF-8 and preserve `{0}`, `{1}` and other parameters. Missing keys fall back to the default resource file.
+
+## Android helper development
+
+The Android helper source is in `src/android-helper/java`. Regular desktop builds use the prebuilt `src/main/resources/android/app-labels.jar` and do not require an Android SDK.
+
+To rebuild the helper, compile `AppLabels.java` and `AppIcons.java` with `javac --release 8 -cp <android.jar> -d <temp-dir>`, then package the classes with:
+
+```sh
+d8 --release --min-api 23 --lib <android.jar> --output src/main/resources/android/app-labels.jar <compiled-class-files>
+```
+
+## License
+
+The project is licensed under the [MIT License](LICENSE). Downloaded Android platform tools and scrcpy retain their respective licenses.
