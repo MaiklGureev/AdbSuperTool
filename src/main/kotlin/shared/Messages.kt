@@ -20,10 +20,14 @@ internal object Messages {
 
     private fun load(locale: Locale?): LocalizedMessages {
         val selected = locale ?: Locale.getDefault(Locale.Category.DISPLAY)
-        return LocalizedMessages(selected, ResourceBundle.getBundle("i18n/messages", selected))
+        return LocalizedMessages(selected, ResourceBundle.getBundle("i18n/messages", selected, RootFallbackControl))
     }
 
     private data class LocalizedMessages(val locale: Locale, val bundle: ResourceBundle)
+
+    private object RootFallbackControl : ResourceBundle.Control() {
+        override fun getFallbackLocale(baseName: String, locale: Locale): Locale? = null
+    }
 
     @Volatile
     private var current = load(null)
