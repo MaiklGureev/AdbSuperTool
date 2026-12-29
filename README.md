@@ -49,6 +49,7 @@ Windows, dark theme. Each view keeps the embedded Android screen available on th
 
 - **Devices and tools:** USB and wireless ADB, wireless pairing, device selection, tool discovery in Android SDK/PATH and built-in downloads for missing ADB/scrcpy components.
 - **Applications:** search and filters, user/system/disabled groups, package names and icons, launch/stop, enable/disable, package details, Android settings, APK paths, APK import/export, confirmed data clearing and uninstallation.
+- **Processes:** responsive searchable and sortable process table with draggable scrollbars, app/system filters, automatic refresh, CSV export, package stop through ActivityManager, confirmed SIGTERM/SIGKILL actions, nice priority adjustment and PID-filtered Logcat.
 - **File manager:** nested folder navigation, Back/Forward/Up history, breadcrumbs, editable address bar, filtering, hidden files, quick access, multi-selection, upload/download, recursive copy and delete, rename, new folders and a right-click context menu.
 - **Android screen:** interactive scrcpy streaming, view-only mode, audio, screenshots and video recording. On Windows, the stream can be embedded in a resizable right panel without blocking navigation.
 - **Logcat:** application/UID and PID filters, streaming controls, level filtering and search across the latest 5,000 lines, plus TXT export.
@@ -99,6 +100,12 @@ The two-column layout contains search, filters and a resizable package list on t
 Package details include version, minimum/target SDK, installation/update dates, APK paths and requested permissions. Details are cached until the list is refreshed. Checkboxes support bulk APK export into a selected folder. A single APK is saved as `packageName.apk`; an APK bundle is saved as a `packageName` folder containing `base.apk` and split APKs. Import accepts multiple APK files and bundle folders.
 
 Android PackageManager supplies application names and generates PNG icons, including adaptive and vector icons. Names and icons are cached until manual refresh. A loading indicator is shown during the initial load, and a neutral fallback icon is used if icon generation fails.
+
+### Processes
+
+The process viewer loads automatically and can refresh every 2–30 seconds. Search covers process names, users, PID and PPID; column headers control sorting. The inspector shows user, state, RSS/VSZ, CPU time and terminal. **Export CSV** saves the currently filtered and sorted rows.
+
+Right-click a process or use the inspector to open Logcat with its PID filter, copy the PID, adjust its nice priority, or stop it. Application processes are stopped through Android ActivityManager by package name, including secondary processes such as `com.example.app:remote`. Other processes use SIGTERM/SIGKILL with confirmation. Stopping system processes and lowering the nice value may require root access. Automatic refresh pauses when you leave the section.
 
 ### Files
 
