@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ru.gureev.model.Tool
+import ru.gureev.shared.AppInfo
 import ru.gureev.shared.Messages.message
 import ru.gureev.ui.components.Panel
 import ru.gureev.ui.components.StatusLabel
@@ -48,5 +49,14 @@ internal fun ToolsPage(model: WorkbenchViewModel, state: WorkbenchState, busy: B
     Panel(message("tools.journal")) {
         SelectionContainer { SupportingText(model.logDirectory.toString()) }
         OutlinedButton(model::openLogDirectory, enabled = !busy && SystemDesktop.isDesktopSupported()) { Text(message("tools.openJournal")) }
+    }
+    Panel(message("app.about")) {
+        Text(message("app.name"), style = MaterialTheme.typography.titleSmall)
+        SupportingText(message("app.version", AppInfo.version))
+        TextButton(
+            onClick = model::openRepository,
+            enabled = !busy && SystemDesktop.isDesktopSupported(),
+            contentPadding = PaddingValues(0.dp),
+        ) { Text(AppInfo.REPOSITORY) }
     }
 }

@@ -2,18 +2,16 @@ package ru.gureev.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ru.gureev.model.Tool
 import ru.gureev.shared.Messages.message
 import ru.gureev.ui.components.ActivityText
-import ru.gureev.ui.components.Panel
+import ru.gureev.ui.components.OutputPanel
 import ru.gureev.ui.components.StatusLabel
 import ru.gureev.ui.components.chooseFile
 import ru.gureev.ui.screens.*
@@ -42,38 +40,39 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
                             }
                         } else {
                             Column(
-                                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+                                Modifier.fillMaxWidth()
+                                    .then(
+                                        if (page == Page.Files || page == Page.Apps) Modifier.fillMaxHeight()
+                                        else Modifier.verticalScroll(rememberScrollState()),
+                                    )
+                                    .padding(bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 PageTitle(page)
                                 when (page) {
                                     Page.Devices -> DevicesPage(model, state, busy)
-                                    Page.Apps -> AppsPage(model, state, controls)
+                                    Page.Apps -> AppsPage(model, state, ready, Modifier.weight(1f))
                                     Page.Logs -> Unit
                                     Page.Screen -> ScreenPage(model, state, ready)
-                                    Page.Files -> FilesPage(model, controls)
+                                    Page.Files -> FilesPage(model, state, ready, Modifier.weight(1f))
                                     Page.Diagnostics -> DiagnosticsPage(model, controls)
                                     Page.Console -> ConsolePage(model, state, busy)
                                     Page.Tools -> ToolsPage(model, state, busy) { page = Page.Console }
                                 }
-                                if (state.output.isNotBlank()) {
-                                    Panel(message("output.panel")) {
-                                        OutlinedButton({
-                                            chooseFile(message("output.save"), true, "adb-output.txt")?.let {
-                                                model.exportOutput(it)
-                                            }
-                                        }, enabled = !busy) { Text(message("output.save")) }
-                                        SelectionContainer {
-                                            Text(
-                                                state.output, Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
-                                                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
+                }
+                if (state.output.isNotBlank()) {
+                    HorizontalDivider()
+                    OutputPanel(
+                        output = state.output,
+                        busy = busy,
+                        onSave = {
+                            chooseFile(message("output.save"), true, "adb-output.txt")?.let(model::exportOutput)
+                        },
+                        onClear = model::clearOutput,
+                    )
                 }
                 HorizontalDivider()
                 Surface(color = MaterialTheme.colorScheme.surface) {

@@ -1,7 +1,9 @@
 package ru.gureev.viewmodel
 
 import ru.gureev.model.AndroidApp
+import ru.gureev.model.AndroidAppDetails
 import ru.gureev.model.Device
+import ru.gureev.model.DeviceFile
 import ru.gureev.model.LogLevel
 import ru.gureev.model.LogLine
 import ru.gureev.model.Tool
@@ -29,9 +31,16 @@ internal data class WorkbenchState(
     val devices: DeviceState = DeviceState.Loading,
     val paths: Map<Tool, Path> = emptyMap(),
     val apps: List<AndroidApp> = emptyList(),
+    val appsLoading: Boolean = false,
+    val appIcons: Map<String, ByteArray> = emptyMap(),
+    val appIconsLoading: Boolean = false,
+    val appDetails: Map<String, AndroidAppDetails> = emptyMap(),
+    val appDetailsLoading: Set<String> = emptySet(),
+    val appDetailsErrors: Map<String, String> = emptyMap(),
     val activity: Activity = Activity.Idle,
     val screen: Activity = Activity.Idle,
     val logcat: Activity = Activity.Idle,
+    val files: FileBrowserState = FileBrowserState(),
     val output: String = "",
     val screenOutput: String = "",
     val logs: List<LogLine> = emptyList(),
@@ -40,6 +49,46 @@ internal data class WorkbenchState(
 ) {
     val device: Device? get() = (devices as? DeviceState.Available)?.selected
 }
+
+internal data class FileClipboard(val path: String, val name: String, val isDirectory: Boolean)
+
+internal data class FileBrowserState(
+    val path: String = "/sdcard",
+    val entries: List<DeviceFile> = emptyList(),
+    val loaded: Boolean = false,
+    val selectedNames: Set<String> = emptySet(),
+    val availableSpace: Long? = null,
+    val clipboard: FileClipboard? = null,
+    val backStack: List<String> = emptyList(),
+    val forwardStack: List<String> = emptyList(),
+) {
+    val canGoBack: Boolean get() = backStack.isNotEmpty()
+    val canGoForward: Boolean get() = forwardStack.isNotEmpty()
+    val selectedName: String? get() = selectedNames.singleOrNull()
+}
+
+internal enum class FileNavigation { New, Back, Forward, Refresh }
+
+internal fun FileBrowserState.navigate(path: String, navigation: FileNavigation): FileBrowserState {
+    val updated = when (navigation) {
+        FileNavigation.New -> if (path == this.path) this else copy(
+            backStack = (backStack + this.path).takeLast(FILE_HISTORY_CAPACITY),
+            forwardStack = emptyList(),
+        )
+        FileNavigation.Back -> if (backStack.lastOrNull() != path) this else copy(
+            backStack = backStack.dropLast(1),
+            forwardStack = (forwardStack + this.path).takeLast(FILE_HISTORY_CAPACITY),
+        )
+        FileNavigation.Forward -> if (forwardStack.lastOrNull() != path) this else copy(
+            backStack = (backStack + this.path).takeLast(FILE_HISTORY_CAPACITY),
+            forwardStack = forwardStack.dropLast(1),
+        )
+        FileNavigation.Refresh -> this
+    }
+    return updated.copy(path = path)
+}
+
+private const val FILE_HISTORY_CAPACITY = 50
 
 internal data class LogcatFilters(
     val buffer: String = "main",

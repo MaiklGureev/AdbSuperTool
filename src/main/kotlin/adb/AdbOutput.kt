@@ -1,6 +1,7 @@
 package ru.gureev.adb
 
 import ru.gureev.model.AndroidApp
+import ru.gureev.model.AndroidAppDetails
 import ru.gureev.model.Device
 import ru.gureev.shared.PackageNames
 import java.util.Base64
@@ -58,6 +59,65 @@ internal object AdbOutput {
             if (label.isNotEmpty()) put(name, label)
         }
     }
+    fun parsePackageIcon(line: String): Pair<String, ByteArray>? {
+        val name = line.substringBefore('\t')
+        val encoded = line.substringAfter('\t', "")
+        if (!PackageNames.isValid(name) || encoded.isEmpty()) return null
+        val data = try {
+            Base64.getDecoder().decode(encoded)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (data.isEmpty() || data.size > MAX_ICON_BYTES) return null
+        return name to data
+    }
+
+    fun parseAppDetails(output: String): AndroidAppDetails {
+        val permissions = linkedSetOf<String>()
+        var requestedPermissions = false
+        var requestedIndentation = 0
+        for (line in output.lines()) {
+            val trimmed = line.trim()
+            val indentation = line.takeWhile { it == ' ' }.length
+            if (trimmed == "requested permissions:") {
+                requestedPermissions = true
+                requestedIndentation = indentation
+                continue
+            }
+            if (requestedPermissions) {
+                if (trimmed.isEmpty()) continue
+                if (indentation <= requestedIndentation) {
+                    requestedPermissions = false
+                } else {
+                    permissions += trimmed.substringBefore(':')
+                    continue
+                }
+            }
+        }
+        return AndroidAppDetails(
+            versionName = output.detailValue("versionName"),
+            versionCode = output.detailValue("versionCode"),
+            minSdk = output.detailValue("minSdk")?.toIntOrNull(),
+            targetSdk = output.detailValue("targetSdk")?.toIntOrNull(),
+            firstInstalled = output.detailValue("firstInstallTime"),
+            lastUpdated = output.detailValue("lastUpdateTime"),
+            apkPaths = output.lineSequence().mapNotNull { line ->
+                line.trim().substringAfter("codePath=", "").takeIf { it.isNotEmpty() && it != "null" }
+            }.distinct().toList(),
+            permissions = permissions.sorted(),
+        )
+    }
+
+    private fun String.detailValue(key: String): String? = lineSequence().mapNotNull { line ->
+        val trimmed = line.trim()
+        val index = trimmed.indexOf("$key=")
+        if (index < 0 || index > 0 && !trimmed[index - 1].isWhitespace()) return@mapNotNull null
+        val value = trimmed.substring(index + key.length + 1).trim()
+        val result = if (key == "firstInstallTime" || key == "lastUpdateTime") value else value.substringBefore(' ')
+        result.takeIf { it.isNotEmpty() && it != "null" }
+    }.firstOrNull()
+
+    private const val MAX_ICON_BYTES = 512 * 1024
     private val transport = Regex(
         """^(\(no serial number\)|\S+)\s+(no permissions|unauthorized|authorizing|offline|device|bootloader|recovery|sideload|rescue|connecting|disconnecting|host|unknown)(?=\s|$)(.*)$""",
     )

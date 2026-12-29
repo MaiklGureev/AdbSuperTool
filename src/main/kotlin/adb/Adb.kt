@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import ru.gureev.model.Tool
@@ -28,17 +29,34 @@ internal class Adb(private val tools: Tools, private val processes: Processes) {
         lines(serial, args).collect { if (length < 2_000_000) appendLine(it) }
     }
 
-    suspend fun packageLabels(serial: String): Map<String, String> = withContext(Dispatchers.IO) {
-        val local = Files.createTempFile("adbsupertool-labels-", ".jar")
-        val remote = "/data/local/tmp/adbsupertool-labels-${UUID.randomUUID()}.jar"
+    suspend fun packageLabels(serial: String): Map<String, String> = androidHelper(serial, "AppLabels") { output ->
+        val text = buildString { output.collect { appendLine(it) } }
+        AdbOutput.parsePackageLabels(text)
+    }
+
+    suspend fun packageIcons(serial: String): Map<String, ByteArray> = androidHelper(serial, "AppIcons") { output ->
+        val icons = mutableMapOf<String, ByteArray>()
+        output.collect { line ->
+            AdbOutput.parsePackageIcon(line)?.let { (name, icon) -> icons[name] = icon }
+        }
+        icons
+    }
+
+    private suspend fun <T> androidHelper(
+        serial: String,
+        mainClass: String,
+        reader: suspend (Flow<String>) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        val local = Files.createTempFile("adbsupertool-android-", ".jar")
+        val remote = "/data/local/tmp/adbsupertool-${UUID.randomUUID()}.jar"
         try {
             checkNotNull(Adb::class.java.getResourceAsStream("/android/app-labels.jar")).use { resource ->
                 Files.copy(resource, local, StandardCopyOption.REPLACE_EXISTING)
             }
             try {
                 lines(serial, listOf("push", local.toString(), remote)).collect()
-                AdbOutput.parsePackageLabels(text(serial, listOf(
-                    "shell", "chmod 400 '$remote' && CLASSPATH='$remote' app_process /system/bin ru.gureev.android.AppLabels",
+                reader(lines(serial, listOf(
+                    "shell", "chmod 400 '$remote' && CLASSPATH='$remote' app_process /system/bin ru.gureev.android.$mainClass",
                 )))
             } finally {
                 withContext(NonCancellable) {

@@ -15,7 +15,7 @@ import ru.gureev.viewmodel.WorkbenchViewModel
 internal fun ConsolePage(model: WorkbenchViewModel, state: WorkbenchState, busy: Boolean) {
     var input by remember { mutableStateOf("") }
     var host by remember { mutableStateOf(false) }
-    Field(input, { input = it }, message("console.arguments"), Modifier.fillMaxWidth())
+    Field(input, { input = it }, message("console.arguments"), Modifier.fillMaxWidth(), hint = message("console.argumentsHint"))
     Text(message("console.examples"), style = MaterialTheme.typography.bodySmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(

@@ -4,22 +4,32 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import ru.gureev.adb.AdbLogcat.arguments as logcatArgs
 import ru.gureev.adb.AdbLogcat.parseLine as logLine
+import ru.gureev.adb.AdbOutput.parseAppDetails
 import ru.gureev.adb.AdbOutput.parseAppNames
 import ru.gureev.adb.AdbOutput.parseApps
 import ru.gureev.adb.AdbOutput.parseDevices
+import ru.gureev.adb.AdbOutput.parsePackageIcon
 import ru.gureev.adb.AdbOutput.parsePackageLabels
 import ru.gureev.adb.ApkPackages.installArgs as apkInstallArgs
 import ru.gureev.adb.ApkPackages.paths as apkPaths
 import ru.gureev.adb.Processes
+import ru.gureev.adb.RemoteFiles
+import ru.gureev.adb.RemotePaths
 import ru.gureev.model.AndroidApp
 import ru.gureev.model.Device
+import ru.gureev.model.DeviceFileKind
 import ru.gureev.model.LogLevel
+import ru.gureev.shared.AppInfo
 import ru.gureev.shared.AdbShell.arguments as commandArguments
 import ru.gureev.shared.AdbShell.quote as shellArgument
 import ru.gureev.shared.ArchiveEntries.resolve as archiveEntry
 import ru.gureev.shared.LogFiltering.apply as filterLogLines
 import ru.gureev.shared.Messages.message
+import ru.gureev.viewmodel.AppAction
+import ru.gureev.viewmodel.FileBrowserState
+import ru.gureev.viewmodel.FileNavigation
 import ru.gureev.viewmodel.LogcatFilters
+import ru.gureev.viewmodel.navigate
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.logging.Logger
@@ -29,6 +39,12 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class AdbTest {
+    @Test
+    fun applicationVersionIsInjectedFromGradle() {
+        assertTrue(AppInfo.version.matches(Regex("\\d+\\.\\d+\\.\\d+")))
+        assertEquals("https://github.com/MaiklGureev/AdbSuperTool", AppInfo.REPOSITORY)
+    }
+
     @Test
     fun localizedMessagesResolveAndFormatArguments() {
         assertEquals("Экспорт APK (2)", message("apps.export", 2))
@@ -88,6 +104,17 @@ class AdbTest {
     }
 
     @Test
+    fun readsPackageIconsAndRejectsInvalidData() {
+        val icon = byteArrayOf(1, 3, 5, 7)
+        val encoded = java.util.Base64.getEncoder().encodeToString(icon)
+        val parsed = parsePackageIcon("com.example.app\t$encoded")
+        assertEquals("com.example.app", parsed?.first)
+        assertTrue(parsed?.second?.contentEquals(icon) == true)
+        assertEquals(null, parsePackageIcon("com.example.app\t%%%"))
+        assertEquals(null, parsePackageIcon("../invalid\t$encoded"))
+    }
+
+    @Test
     fun logLevelsAreExactAndPreserveMultilineEntries() {
         val lines = listOf(
             logLine("12-27 00:01:02.321 100 101 W Example: first", null),
@@ -117,6 +144,139 @@ class AdbTest {
         }
         assertEquals(listOf("/data/app/base.apk", "/data/app/split_config.apk"), apkPaths("package:/data/app/base.apk\npackage:/data/app/split_config.apk"))
         assertFailsWith<IllegalStateException> { apkPaths("package:/one/base.apk\npackage:/two/base.apk") }
+    }
+
+    @Test
+    fun parsesFileManagerEntriesAndBuildsSafeRemoteCommands() {
+        val entries = RemoteFiles.parseDirectory(
+            """
+            total 4
+            drwxrws--- 2 u0_a229 media_rw 3452 2026-12-28 17:58 .
+            drwxrws--- 2 u0_a229 media_rw 3452 2026-12-28 17:58 ..
+            drwxrwx--- 2 user group 4096 2026-12-28 17:58 My Folder
+            -rw-rw---- 1 user group 139471 2026-11-29 04:31 2.pdf
+            lrwxrwxrwx 1 user group 12 2026-11-29 04:31 current -> /sdcard/My Folder
+            """.trimIndent(),
+        )
+        assertEquals(listOf("My Folder", "2.pdf", "current"), entries.map { it.name })
+        assertEquals(DeviceFileKind.Directory, entries[0].kind)
+        assertEquals(139471L, entries[1].size)
+        assertEquals("-rw-rw----", entries[1].permissions)
+        assertEquals("/sdcard/My Folder", entries[2].linkTarget)
+        assertEquals("/sdcard/Documents", RemotePaths.normalize("/sdcard/Download/../Documents/"))
+        assertEquals("/sdcard", RemotePaths.parent("/sdcard/Download"))
+        assertEquals(null, RemotePaths.parent("/"))
+        assertEquals("/sdcard/My Folder", RemotePaths.join("/sdcard/", "My Folder"))
+        assertFailsWith<IllegalArgumentException> { RemotePaths.join("/sdcard", "../escape") }
+        assertEquals(
+            listOf("shell", "ls", "-la", "--", "'/sdcard/My Folder/'"),
+            RemoteFiles.listArgs("/sdcard/My Folder"),
+        )
+        assertEquals(
+            listOf("shell", "mkdir", "--", "'/sdcard/My Folder'"),
+            RemoteFiles.createDirectoryArgs("/sdcard/My Folder"),
+        )
+        assertEquals(
+            listOf("shell", "cp", "-R", "--", "'/sdcard/My Folder'", "'/sdcard/My Folder (копия)'"),
+            RemoteFiles.copyArgs("/sdcard/My Folder", "/sdcard/My Folder (копия)"),
+        )
+        assertEquals(
+            listOf("shell", "rm", "-rf", "--", "'/sdcard/It'\"'\"'s old'"),
+            RemoteFiles.deleteArgs("/sdcard/It's old"),
+        )
+        assertEquals(
+            48L * 1024 * 1024 * 1024,
+            RemoteFiles.parseAvailableSpace(
+                "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/sda 104857600 54106560 50331648 52% /sdcard\n",
+            ),
+        )
+        assertEquals(null, RemoteFiles.parseAvailableSpace("df: /sdcard: Permission denied\n"))
+    }
+
+    @Test
+    fun parsesSelectedAppDetailsFromDumpsysPackage() {
+        val details = parseAppDetails(
+            """
+            Package [com.example.app] (123):
+              userId=10296
+              codePath=/data/app/~~abc/com.example.app-1
+              versionCode=30214 minSdk=24 targetSdk=34
+              versionName=3.2.14
+              firstInstallTime=2025-05-23 15:28:10
+              lastUpdateTime=2026-12-28 09:12:00
+              requested permissions:
+                android.permission.INTERNET
+                android.permission.CAMERA
+              install permissions:
+                android.permission.INTERNET: granted=true
+              User 0: installed=true hidden=false stopped=false
+                runtime permissions:
+                  android.permission.CAMERA: granted=false
+            """.trimIndent(),
+        )
+        assertEquals("3.2.14", details.versionName)
+        assertEquals("30214", details.versionCode)
+        assertEquals(24, details.minSdk)
+        assertEquals(34, details.targetSdk)
+        assertEquals("2025-05-23 15:28:10", details.firstInstalled)
+        assertEquals("2026-12-28 09:12:00", details.lastUpdated)
+        assertEquals(listOf("/data/app/~~abc/com.example.app-1"), details.apkPaths)
+        assertEquals(listOf("android.permission.CAMERA", "android.permission.INTERNET"), details.permissions)
+    }
+
+    @Test
+    fun opensSelectedAppInAndroidSettings() {
+        assertEquals(
+            listOf(
+                "shell", "am", "start", "-a", "android.settings.APPLICATION_DETAILS_SETTINGS",
+                "-d", "package:com.example.app",
+            ),
+            AppAction.Settings.arguments("com.example.app"),
+        )
+        assertEquals(
+            listOf("shell", "dumpsys", "package", "'com.example.app'"),
+            AppAction.Details.arguments("com.example.app"),
+        )
+        assertEquals(
+            listOf("shell", "pm", "disable-user", "--user", "0", "'com.example.app'"),
+            AppAction.Disable.arguments("com.example.app"),
+        )
+        assertEquals(
+            listOf("shell", "pm", "enable", "'com.example.app'"),
+            AppAction.Enable.arguments("com.example.app"),
+        )
+    }
+
+    @Test
+    fun fileNavigationKeepsBackAndForwardHistory() {
+        var files = FileBrowserState(path = "/")
+        files = files.navigate("/sdcard", FileNavigation.New)
+        files = files.navigate("/sdcard/Download", FileNavigation.New)
+        assertEquals(listOf("/", "/sdcard"), files.backStack)
+        files = files.navigate("/sdcard", FileNavigation.Back)
+        assertEquals("/", files.backStack.single())
+        assertEquals("/sdcard/Download", files.forwardStack.single())
+        files = files.navigate("/sdcard/Download", FileNavigation.Forward)
+        assertEquals(listOf("/", "/sdcard"), files.backStack)
+        assertTrue(files.forwardStack.isEmpty())
+        files = files.navigate("/sdcard/Documents", FileNavigation.New)
+        assertEquals("/sdcard/Documents", files.path)
+        assertTrue(files.forwardStack.isEmpty())
+        files = files.navigate("/sdcard/Documents", FileNavigation.Refresh)
+        assertEquals(listOf("/", "/sdcard", "/sdcard/Download"), files.backStack)
+    }
+
+    @Test
+    fun reportsRemotePermissionDeniedWithTheRequestedPath() {
+        val message = RemoteFiles.pullError(
+            "/system/build.prop",
+            "adb: error: failed to copy: remote open failed: Permission denied",
+        )
+        assertEquals(
+            "Недостаточно прав для скачивания «/system/build.prop». Выберите объект из доступного каталога, например /sdcard, или проверьте разрешения Android.",
+            message,
+        )
+        assertEquals(null, RemoteFiles.pullError("/sdcard/missing.txt", "No such file or directory"))
     }
 
     @Test

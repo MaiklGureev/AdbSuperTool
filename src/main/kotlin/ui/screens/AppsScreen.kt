@@ -1,22 +1,34 @@
 package ru.gureev.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.jetbrains.skia.Image as SkiaImage
 import ru.gureev.model.AndroidApp
+import ru.gureev.model.AndroidAppDetails
 import ru.gureev.shared.Messages.message
-import ru.gureev.shared.PackageNames
-import ru.gureev.ui.components.Field
 import ru.gureev.ui.components.Panel
 import ru.gureev.ui.components.SupportingText
 import ru.gureev.ui.components.chooseApkPaths
@@ -25,103 +37,530 @@ import ru.gureev.viewmodel.AppAction
 import ru.gureev.viewmodel.WorkbenchState
 import ru.gureev.viewmodel.WorkbenchViewModel
 
+private enum class AppFilter { All, User, System, Disabled }
+private enum class AppInspectorTab { Actions, Details }
+
 @Composable
-internal fun AppsPage(model: WorkbenchViewModel, state: WorkbenchState, controls: Boolean) {
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun AppsPage(
+    model: WorkbenchViewModel,
+    state: WorkbenchState,
+    controls: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val serial = state.device?.serial
     var selected by remember(serial) { mutableStateOf("") }
     var checked by remember(serial) { mutableStateOf(emptySet<String>()) }
     var search by remember { mutableStateOf("") }
+    var filter by remember(serial) { mutableStateOf(AppFilter.All) }
     var requested by remember(serial) { mutableStateOf(false) }
     var confirmation by remember(serial) { mutableStateOf<AppAction?>(null) }
-    val exportable = checked.intersect(state.apps.map(AndroidApp::packageName).toSet())
-    val appSelected = controls && PackageNames.isValid(selected)
-    val selectedApp = state.apps.firstOrNull { it.packageName == selected }
+    val exportable = remember(checked, state.apps) {
+        checked.intersect(state.apps.map(AndroidApp::packageName).toSet())
+    }
+    val matches = remember(state.apps, filter, search) {
+        val query = search.trim()
+        state.apps.filter { app ->
+            val inGroup = when (filter) {
+                AppFilter.All -> true
+                AppFilter.User -> !app.system
+                AppFilter.System -> app.system
+                AppFilter.Disabled -> app.disabled
+            }
+            inGroup && app.displayName.contains(query, ignoreCase = true)
+        }
+    }
+    val selectedApp = remember(matches, selected) { matches.firstOrNull { it.packageName == selected } }
+    val groupCounts = remember(state.apps) {
+        Triple(
+            state.apps.count { !it.system },
+            state.apps.count { it.system },
+            state.apps.count { it.disabled },
+        )
+    }
+
     LaunchedEffect(controls, serial) {
         if (controls && !requested && state.apps.isEmpty()) {
             requested = true
             model.refreshApps()
         }
     }
-    val matches = state.apps.filter { it.displayName.contains(search.trim(), ignoreCase = true) }
-    val groups = matches.groupBy(AndroidApp::system)
-    Panel(message("apps.panel")) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button({
-                val picks = chooseApkPaths()
-                if (picks.isNotEmpty()) model.importApks(picks)
-            }, enabled = controls) { Text(message("apps.import")) }
-            OutlinedButton({
-                chooseExportDirectory()?.let { model.exportApks(exportable, it) }
-            }, enabled = controls && exportable.isNotEmpty()) { Text(message("apps.export", exportable.size)) }
-            TextButton(model::refreshApps, enabled = controls) { Text(message("common.refreshList")) }
+    LaunchedEffect(state.apps, filter, search) {
+        if (matches.isNotEmpty() && matches.none { it.packageName == selected }) {
+            selected = matches.first().packageName
         }
-        SupportingText(message("apps.importHelp"))
-        Field(search, { search = it }, message("apps.search"), Modifier.fillMaxWidth())
-        if (matches.isEmpty()) {
-            SupportingText(if (search.isNotBlank()) message("common.noMatches") else message("apps.selectDevice"))
-        } else {
-            TextButton(
-                { checked = if (matches.all { it.packageName in checked }) checked - matches.map(AndroidApp::packageName).toSet()
-                    else checked + matches.map(AndroidApp::packageName) },
-                enabled = controls,
-            ) {
-                Text(if (matches.all { it.packageName in checked }) message("apps.clearSelection") else message("apps.selectAll"))
-            }
-            LazyColumn(Modifier.fillMaxWidth().height(240.dp).clip(MaterialTheme.shapes.small)) {
-                for (system in listOf(false, true)) {
-                    val group = groups[system].orEmpty()
-                    if (group.isEmpty()) continue
-                    item(key = "group-$system") {
+    }
+    LaunchedEffect(selectedApp?.packageName, serial) {
+        selectedApp?.let { model.loadAppDetails(it.packageName) }
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        Panel(null, Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.weight(1f).height(56.dp)
+                        .semantics { contentDescription = message("apps.search") },
+                    placeholder = {
                         Text(
-                            if (system) message("apps.systemGroup", group.size) else message("apps.userGroup", group.size),
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.titleSmall,
+                            "⌕ ${message("apps.search")} · ${message("apps.searchHint")}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                    },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                )
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = { PlainTooltip { Text(message("apps.importHelp")) } },
+                    state = rememberTooltipState(),
+                ) {
+                    Button({
+                        val picks = chooseApkPaths()
+                        if (picks.isNotEmpty()) model.importApks(picks)
+                    }, enabled = controls, modifier = Modifier.height(56.dp)) { Text("+ ${message("apps.install")}") }
+                }
+                OutlinedButton({
+                    chooseExportDirectory()?.let { model.exportApks(exportable, it) }
+                }, enabled = controls && exportable.isNotEmpty(), modifier = Modifier.height(56.dp)) {
+                    Text("↓ ${message("apps.export", exportable.size)}")
+                }
+                OutlinedButton(
+                    onClick = model::refreshApps,
+                    enabled = controls && !state.appsLoading,
+                    modifier = Modifier.height(56.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) {
+                    if (state.appsLoading) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("↻", style = MaterialTheme.typography.titleLarge)
                     }
-                    items(group, key = AndroidApp::packageName) { app ->
-                        Surface(
-                            onClick = { selected = app.packageName },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = if (selected == app.packageName) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val marked = app.packageName in checked
-                                Checkbox(marked, { value ->
-                                    checked = if (value) checked + app.packageName else checked - app.packageName
-                                }, enabled = controls, modifier = Modifier.semantics {
-                                    contentDescription = message("apps.selectForExport", app.packageName)
-                                })
-                                Text(app.displayName, Modifier.weight(1f).padding(end = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(6.dp))
+                    Text(message("common.refresh"))
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppFilterChip(
+                        label = message("apps.filterAll", state.apps.size),
+                        selected = filter == AppFilter.All,
+                        onClick = { filter = AppFilter.All },
+                    )
+                    AppFilterChip(
+                        label = message("apps.userGroup", groupCounts.first),
+                        selected = filter == AppFilter.User,
+                        onClick = { filter = AppFilter.User },
+                    )
+                    AppFilterChip(
+                        label = message("apps.systemGroup", groupCounts.second),
+                        selected = filter == AppFilter.System,
+                        onClick = { filter = AppFilter.System },
+                    )
+                    AppFilterChip(
+                        label = message("apps.filterDisabled", groupCounts.third),
+                        selected = filter == AppFilter.Disabled,
+                        onClick = { filter = AppFilter.Disabled },
+                    )
+                }
+                val visibleNames = remember(matches) { matches.mapTo(HashSet()) { it.packageName } }
+                val selectedCount = visibleNames.count { it in checked }
+                val selectionState = when {
+                    selectedCount == 0 -> ToggleableState.Off
+                    selectedCount == visibleNames.size -> ToggleableState.On
+                    else -> ToggleableState.Indeterminate
+                }
+                TriStateCheckbox(
+                    state = selectionState,
+                    onClick = {
+                        checked = if (selectionState == ToggleableState.On) checked - visibleNames else checked + visibleNames
+                    },
+                    enabled = controls && matches.isNotEmpty(),
+                    modifier = Modifier.semantics { contentDescription = message("apps.selectAll") },
+                )
+                Text(message("apps.selectAllShort"), style = MaterialTheme.typography.labelMedium)
+            }
+
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (state.appsLoading && state.apps.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator()
+                                SupportingText(message("apps.listLoading"))
+                            }
+                        }
+                    } else if (matches.isEmpty()) {
+                        SupportingText(if (search.isNotBlank() || filter != AppFilter.All) message("common.noMatches") else message("apps.selectDevice"))
+                    } else {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.small)) {
+                            itemsIndexed(matches, key = { _, app -> app.packageName }) { index, app ->
+                                AppRow(
+                                    app = app,
+                                    icon = state.appIcons[app.packageName],
+                                    inspected = app.packageName == selected,
+                                    marked = app.packageName in checked,
+                                    striped = index % 2 == 1,
+                                    enabled = controls,
+                                    onInspect = { selected = app.packageName },
+                                    onMark = { value ->
+                                        checked = if (value) checked + app.packageName else checked - app.packageName
+                                    },
+                                )
                             }
                         }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        SupportingText(message("apps.listStatus", matches.size, state.apps.size))
+                        SupportingText(message("apps.export", exportable.size))
+                    }
                 }
+                AppInspector(
+                    app = selectedApp,
+                    icon = selectedApp?.let { state.appIcons[it.packageName] },
+                    details = selectedApp?.let { state.appDetails[it.packageName] },
+                    detailsLoading = selectedApp != null && selectedApp.packageName in state.appDetailsLoading,
+                    detailsError = selectedApp?.let { state.appDetailsErrors[it.packageName] },
+                    controls = controls,
+                    onLoadDetails = { selectedApp?.let { model.loadAppDetails(it.packageName) } },
+                    onAction = { action -> selectedApp?.let { model.runAppAction(action, it.packageName) } },
+                    onExport = { app ->
+                        chooseExportDirectory()?.let { model.exportApks(setOf(app.packageName), it) }
+                    },
+                    onDanger = { confirmation = it },
+                )
             }
         }
     }
-    Field(selected, { selected = it }, message("apps.packageName"), Modifier.fillMaxWidth())
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ model.runAppAction(AppAction.Launch, selected) }, enabled = appSelected) { Text(message("apps.launch")) }
-        OutlinedButton({ model.runAppAction(AppAction.Stop, selected) }, enabled = appSelected) { Text(message("apps.stop")) }
-        OutlinedButton({ model.runAppAction(AppAction.Details, selected) }, enabled = appSelected) { Text(message("apps.details")) }
-        OutlinedButton({ model.runAppAction(AppAction.ApkPaths, selected) }, enabled = appSelected) { Text(message("apps.apkPath")) }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ confirmation = AppAction.ClearData }, enabled = appSelected) { Text(message("apps.clearData")) }
-        TextButton({ confirmation = AppAction.Uninstall }, enabled = appSelected) { Text(message("apps.uninstall")) }
-    }
+
     confirmation?.let { action ->
         AlertDialog(
             onDismissRequest = { confirmation = null },
             title = { Text(action.title) },
-            text = { Text(selectedApp?.displayName ?: selected) },
+            text = {
+                val appName = selectedApp?.displayName ?: selected
+                Text(if (action == AppAction.Disable) message("apps.disableConfirm", appName) else appName)
+            },
             confirmButton = {
                 TextButton({
-                    model.runAppAction(action, selected)
+                    selectedApp?.let { model.runAppAction(action, it.packageName) }
                     confirmation = null
                 }) { Text(message("common.confirm")) }
             },
             dismissButton = { TextButton({ confirmation = null }) { Text(message("common.cancel")) } },
         )
+    }
+}
+
+@Composable
+private fun AppFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+}
+
+@Composable
+private fun AppRow(
+    app: AndroidApp,
+    icon: ByteArray?,
+    inspected: Boolean,
+    marked: Boolean,
+    striped: Boolean,
+    enabled: Boolean,
+    onInspect: () -> Unit,
+    onMark: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onInspect,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        color = when {
+            inspected -> colors.primaryContainer
+            striped -> colors.surfaceContainer
+            else -> colors.surface
+        },
+    ) {
+        Row(
+            Modifier.heightIn(min = 62.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = marked,
+                onCheckedChange = onMark,
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = message("apps.selectForExport", app.packageName) },
+            )
+            AppIcon(icon, Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    app.name ?: message("apps.unknownName"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    app.packageName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("UID ${app.uid ?: "—"}", style = MaterialTheme.typography.labelMedium)
+                if (app.disabled) Text(message("apps.disabled"), style = MaterialTheme.typography.labelSmall, color = colors.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppIcon(data: ByteArray?, modifier: Modifier = Modifier) {
+    val bitmap = remember(data) {
+        data?.let { bytes -> runCatching { SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull() }
+    }
+    Surface(
+        modifier.size(40.dp),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        if (bitmap != null) {
+            Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("📦") }
+        }
+    }
+}
+
+@Composable
+private fun AppInspector(
+    app: AndroidApp?,
+    icon: ByteArray?,
+    details: AndroidAppDetails?,
+    detailsLoading: Boolean,
+    detailsError: String?,
+    controls: Boolean,
+    onLoadDetails: () -> Unit,
+    onAction: (AppAction) -> Unit,
+    onExport: (AndroidApp) -> Unit,
+    onDanger: (AppAction) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.width(350.dp).fillMaxHeight(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        if (app == null) {
+            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                SupportingText(message("apps.selectApp"))
+            }
+            return@Surface
+        }
+        val clipboard = LocalClipboard.current
+        val scope = rememberCoroutineScope()
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppIcon(icon, Modifier.size(48.dp))
+                Column {
+                    Text(app.name ?: message("apps.unknownName"), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        message(if (app.disabled) "apps.disabled" else "apps.enabled"),
+                        color = if (app.disabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        app.packageName,
+                        Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    IconButton(
+                        onClick = {
+                            scope.launch { clipboard.setClipEntry(ClipEntry(AnnotatedString(app.packageName))) }
+                        },
+                        modifier = Modifier.size(36.dp).semantics { contentDescription = message("apps.copyPackage") },
+                    ) { Text("📋") }
+                }
+            }
+
+            var tab by remember { mutableStateOf(AppInspectorTab.Actions) }
+            TabRow(
+                selectedTabIndex = tab.ordinal,
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                Tab(
+                    selected = tab == AppInspectorTab.Actions,
+                    onClick = { tab = AppInspectorTab.Actions },
+                    text = { Text(message("apps.actions")) },
+                )
+                Tab(
+                    selected = tab == AppInspectorTab.Details,
+                    onClick = { tab = AppInspectorTab.Details },
+                    text = { Text(message("apps.detailsTab")) },
+                )
+            }
+
+            when (tab) {
+                AppInspectorTab.Actions -> Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({ onAction(AppAction.Launch) }, enabled = controls, modifier = Modifier.fillMaxWidth()) {
+                            Text("▶ ${message("apps.launch")}")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({ onAction(AppAction.Stop) }, enabled = controls, modifier = Modifier.weight(1f)) {
+                                Text(message("apps.stop"))
+                            }
+                            FilledTonalButton(
+                                onClick = { if (app.disabled) onAction(AppAction.Enable) else onDanger(AppAction.Disable) },
+                                enabled = controls,
+                                modifier = Modifier.weight(1f),
+                                colors = if (app.disabled) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) { Text(message(if (app.disabled) "apps.enable" else "apps.disable")) }
+                        }
+                        OutlinedButton({ onAction(AppAction.Details) }, enabled = controls, modifier = Modifier.fillMaxWidth()) {
+                            Text(message("apps.details"))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({ onAction(AppAction.Settings) }, enabled = controls, modifier = Modifier.weight(1f)) {
+                                Text(message("apps.settings"))
+                            }
+                            OutlinedButton({ onAction(AppAction.ApkPaths) }, enabled = controls, modifier = Modifier.weight(1f)) {
+                                Text(message("apps.apkPath"))
+                            }
+                        }
+                        OutlinedButton({ onExport(app) }, enabled = controls, modifier = Modifier.fillMaxWidth()) {
+                            Text(message("apps.exportOne"))
+                        }
+                        HorizontalDivider()
+                        OutlinedButton(
+                            { onDanger(AppAction.ClearData) },
+                            enabled = controls,
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        ) { Text(message("apps.clearData"), color = MaterialTheme.colorScheme.error) }
+                        OutlinedButton(
+                            { onDanger(AppAction.Uninstall) },
+                            enabled = controls,
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        ) { Text(message("apps.uninstall"), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+
+                AppInspectorTab.Details -> Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppTechnicalDetails(
+                            app = app,
+                            details = details,
+                            loading = detailsLoading,
+                            error = detailsError,
+                            onLoadDetails = onLoadDetails,
+                        )
+                    }
+                }
+            }
+
+        }
+    }
+}
+
+@Composable
+private fun AppTechnicalDetails(
+    app: AndroidApp,
+    details: AndroidAppDetails?,
+    loading: Boolean,
+    error: String?,
+    onLoadDetails: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(message("apps.technicalInfo"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        if (error != null) {
+            IconButton(
+                onClick = onLoadDetails,
+                modifier = Modifier.size(32.dp).semantics { contentDescription = message("common.refreshList") },
+            ) { Text("↻") }
+        }
+    }
+    if (loading) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            SupportingText(message("apps.detailsLoading"))
+        }
+    }
+    if (error != null) {
+        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    if (details == null) {
+        if (!loading && error == null) SupportingText(message("apps.detailsNotLoaded"))
+        return
+    }
+    val version = listOfNotNull(details.versionName, details.versionCode?.let { "($it)" }).joinToString(" ").ifEmpty { "—" }
+    AppInfoLine(message("apps.packageName"), app.packageName)
+    AppInfoLine("UID", app.uid ?: "—")
+    AppInfoLine(message("apps.category"), message(if (app.system) "apps.systemApp" else "apps.userApp"))
+    AppInfoLine(message("apps.version"), version)
+    AppInfoLine("Target SDK", details.targetSdk?.toString() ?: "—")
+    AppInfoLine("Min SDK", details.minSdk?.toString() ?: "—")
+    AppInfoLine(message("apps.installed"), details.firstInstalled ?: "—")
+    AppInfoLine(message("apps.updated"), details.lastUpdated ?: "—")
+    AppInfoLine(
+        message("apps.apkPath"),
+        if (details.apkPaths.isEmpty()) "—" else details.apkPaths.joinToString("\n"),
+        maxLines = 8,
+    )
+
+    var permissionsExpanded by remember(app.packageName) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(message("apps.permissions", details.permissions.size), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+        if (details.permissions.size > 6) {
+            TextButton({ permissionsExpanded = !permissionsExpanded }) {
+                Text(message(if (permissionsExpanded) "apps.hide" else "apps.showAll"))
+            }
+        }
+    }
+    if (details.permissions.isEmpty()) {
+        SupportingText("—")
+    } else {
+        val visible = if (permissionsExpanded) details.permissions else details.permissions.take(6)
+        for (permission in visible) {
+            Text(
+                permission,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppInfoLine(label: String, value: String, maxLines: Int = 2) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }

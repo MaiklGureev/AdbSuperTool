@@ -25,6 +25,9 @@ version = "1.0.1"
 
 tasks.processResources {
     from("LICENSE")
+    filesMatching("app.properties") {
+        expand("version" to project.version)
+    }
 }
 
 compose.desktop {

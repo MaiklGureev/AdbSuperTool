@@ -4,11 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,11 +41,11 @@ internal fun deviceStatus(device: Device): String = when (device.state) {
 }
 
 @Composable
-internal fun Panel(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
     }
@@ -64,9 +67,21 @@ internal fun ActivityText(activity: Activity) {
 }
 
 @Composable
-internal fun Field(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier, enabled: Boolean = true, secret: Boolean = false) {
+internal fun Field(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    secret: Boolean = false,
+    hint: String? = null,
+    onSubmit: (() -> Unit)? = null,
+) {
     OutlinedTextField(
         value, onChange, modifier, enabled = enabled, label = { Text(label) }, singleLine = true,
+        placeholder = hint?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(imeAction = if (onSubmit == null) ImeAction.Default else ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { onSubmit?.invoke() }),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
     )
 }

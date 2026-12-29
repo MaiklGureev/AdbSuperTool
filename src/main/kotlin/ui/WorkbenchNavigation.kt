@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ru.gureev.model.Device
+import ru.gureev.shared.AppInfo
 import ru.gureev.shared.Messages.message
 import ru.gureev.ui.components.Choices
 import ru.gureev.ui.components.StatusLabel
@@ -94,6 +95,12 @@ internal fun Navigation(page: Page, theme: Theme, navigate: (Page) -> Unit, chan
             Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Choices(message("theme.label", theme.title), Theme.entries, Theme::title, selected = changeTheme)
             }
+            Text(
+                message("app.version", AppInfo.version),
+                Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
         }
     }
 }

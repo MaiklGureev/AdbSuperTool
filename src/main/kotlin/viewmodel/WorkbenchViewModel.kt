@@ -2,6 +2,7 @@ package ru.gureev.viewmodel
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -22,18 +23,23 @@ import ru.gureev.adb.AdbOutput
 import ru.gureev.adb.ApkPackages
 import ru.gureev.adb.Diagnostic
 import ru.gureev.adb.Processes
+import ru.gureev.adb.RemoteFiles
+import ru.gureev.adb.RemotePaths
 import ru.gureev.adb.Tools
 import ru.gureev.model.AndroidApp
 import ru.gureev.model.Device
+import ru.gureev.model.DeviceFile
 import ru.gureev.model.LogLevel
 import ru.gureev.model.LogLine
 import ru.gureev.model.Tool
 import ru.gureev.shared.AdbShell
+import ru.gureev.shared.AppInfo
 import ru.gureev.shared.Messages.message
 import ru.gureev.shared.PackageNames
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.logging.Logger
+import kotlin.coroutines.coroutineContext
 
 internal class WorkbenchViewModel(
     private val directory: Path,
@@ -50,6 +56,7 @@ internal class WorkbenchViewModel(
     private var task: Job? = null
     private var logcat: Job? = null
     private var screen: Job? = null
+    private val appDetailsJobs = mutableMapOf<String, Job>()
 
     init {
         refresh()
@@ -96,8 +103,13 @@ internal class WorkbenchViewModel(
 
     private fun resetDeviceWork() {
         stopLogcat()
+        clearAppDetails()
         mutable.update {
-            it.copy(apps = emptyList(), logs = emptyList(), logFilters = it.logFilters.copy(packageName = "", uid = "", pid = ""))
+            it.copy(
+                apps = emptyList(), appsLoading = false, appIcons = emptyMap(), appIconsLoading = false,
+                logs = emptyList(), files = FileBrowserState(),
+                logFilters = it.logFilters.copy(packageName = "", uid = "", pid = ""),
+            )
         }
     }
 
@@ -144,13 +156,159 @@ internal class WorkbenchViewModel(
 
     fun runAppAction(action: AppAction, name: String) = run(action.title) {
         require(PackageNames.isValid(name)) { message("apps.invalidPackage") }
-        adb.lines(readySerial(), action.arguments(name)).collect(::append)
+        val serial = readySerial()
+        adb.lines(serial, action.arguments(name)).collect(::append)
+        if (action == AppAction.Disable || action == AppAction.Enable || action == AppAction.Uninstall) {
+            clearAppDetails()
+            loadApps(serial)
+        }
     }
 
-    fun listFiles(remote: String) =
-        command(message("files.listTask"), listOf("shell", "ls", "-la", "--", AdbShell.quote(remote)))
+    fun openDirectory(path: String) = openDirectory(path, FileNavigation.New)
 
-    fun pushFile(local: Path, remote: String) = command(message("files.pushTask"), listOf("push", local.toString(), remote))
+    private fun openDirectory(path: String, navigation: FileNavigation) = run(message("files.listTask")) {
+        loadFiles(readySerial(), RemotePaths.normalize(path), navigation)
+    }
+
+    fun refreshFiles() = openDirectory(mutable.value.files.path, FileNavigation.Refresh)
+
+    fun backDirectory() {
+        mutable.value.files.backStack.lastOrNull()?.let { openDirectory(it, FileNavigation.Back) }
+    }
+
+    fun forwardDirectory() {
+        mutable.value.files.forwardStack.lastOrNull()?.let { openDirectory(it, FileNavigation.Forward) }
+    }
+
+    fun parentDirectory() {
+        RemotePaths.parent(mutable.value.files.path)?.let(::openDirectory)
+    }
+
+    fun openFile(file: DeviceFile) {
+        if (file.isDirectory) openDirectory(RemotePaths.join(mutable.value.files.path, file.name)) else selectFile(file)
+    }
+
+    fun selectFile(file: DeviceFile) {
+        mutable.update { it.copy(files = it.files.copy(selectedNames = setOf(file.name))) }
+    }
+
+    fun selectFileForContext(file: DeviceFile) {
+        if (file.name !in mutable.value.files.selectedNames) selectFile(file)
+    }
+
+    fun toggleFileSelection(file: DeviceFile) {
+        mutable.update {
+            val selected = it.files.selectedNames
+            it.copy(files = it.files.copy(selectedNames = if (file.name in selected) selected - file.name else selected + file.name))
+        }
+    }
+
+    fun selectFiles(names: Collection<String>) {
+        mutable.update { it.copy(files = it.files.copy(selectedNames = names.toSet())) }
+    }
+
+    fun copyFile(file: DeviceFile) {
+        val path = RemotePaths.join(mutable.value.files.path, file.name)
+        mutable.update {
+            it.copy(files = it.files.copy(selectedNames = setOf(file.name), clipboard = FileClipboard(path, file.name, file.isDirectory)))
+        }
+    }
+
+    fun createDirectory(name: String) = editFiles(message("files.createTask")) { serial, directory ->
+        val target = RemotePaths.join(directory, name)
+        adb.lines(serial, RemoteFiles.createDirectoryArgs(target)).collect(::append)
+    }
+
+    fun renameFile(file: DeviceFile, newName: String) = editFiles(message("files.renameTask")) { serial, directory ->
+        val source = RemotePaths.join(directory, file.name)
+        val target = RemotePaths.join(directory, newName)
+        require(source != target) { message("files.sameName") }
+        adb.lines(serial, RemoteFiles.moveArgs(source, target)).collect(::append)
+        if (mutable.value.files.clipboard?.path == source) {
+            mutable.update { it.copy(files = it.files.copy(clipboard = null)) }
+        }
+    }
+
+    fun pasteFile() = editFiles(message("files.copyTask")) { serial, directory ->
+        val clipboard = checkNotNull(mutable.value.files.clipboard) { message("files.emptyClipboard") }
+        require(!clipboard.isDirectory || directory != clipboard.path && !directory.startsWith("${clipboard.path}/")) {
+            message("files.copyIntoItself")
+        }
+        val target = uniqueCopyPath(directory, clipboard)
+        adb.lines(serial, RemoteFiles.copyArgs(clipboard.path, target)).collect(::append)
+    }
+
+    fun deleteFile(file: DeviceFile) = deleteFiles(listOf(file))
+
+    fun deleteFiles(files: List<DeviceFile>) = editFiles(message("files.deleteTask")) { serial, directory ->
+        val sources = files.map { RemotePaths.join(directory, it.name) }
+        for (source in sources) {
+            adb.lines(serial, RemoteFiles.deleteArgs(source)).collect(::append)
+        }
+        if (mutable.value.files.clipboard?.path in sources) {
+            mutable.update { it.copy(files = it.files.copy(clipboard = null)) }
+        }
+    }
+
+    fun pushFile(local: Path) = editFiles(message("files.pushTask")) { serial, directory ->
+        adb.lines(serial, listOf("push", local.toString(), directory)).collect(::append)
+    }
+
+    fun pullFile(file: DeviceFile, target: Path) = pull(RemotePaths.join(mutable.value.files.path, file.name), target)
+
+    fun pullFiles(files: List<DeviceFile>, targetDirectory: Path) = run(message("files.pullTask")) {
+        val serial = readySerial()
+        val directory = mutable.value.files.path
+        for (file in files) {
+            check(readySerial() == serial) { message("device.changed") }
+            pullOne(serial, RemotePaths.join(directory, file.name), targetDirectory.resolve(file.name))
+        }
+    }
+
+    private fun editFiles(title: String, operation: suspend (serial: String, directory: String) -> Unit) = run(title) {
+        val serial = readySerial()
+        val directory = mutable.value.files.path
+        operation(serial, directory)
+        if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
+            loadFiles(serial, directory, FileNavigation.Refresh)
+        }
+    }
+
+    private suspend fun loadFiles(serial: String, path: String, navigation: FileNavigation) {
+        val entries = RemoteFiles.parseDirectory(adb.text(serial, RemoteFiles.listArgs(path)))
+        val availableSpace = try {
+            RemoteFiles.parseAvailableSpace(adb.text(serial, RemoteFiles.availableSpaceArgs(path)))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (mutable.value.device?.serial != serial || mutable.value.device?.ready != true) return
+        mutable.update {
+            it.copy(
+                files = it.files.navigate(path, navigation).copy(
+                    entries = entries,
+                    loaded = true,
+                    selectedNames = emptySet(),
+                    availableSpace = availableSpace,
+                ),
+            )
+        }
+    }
+
+    private fun uniqueCopyPath(directory: String, clipboard: FileClipboard): String {
+        val used = mutable.value.files.entries.mapTo(HashSet()) { it.name }
+        val dot = if (clipboard.isDirectory) -1 else clipboard.name.lastIndexOf('.').takeIf { it > 0 } ?: clipboard.name.length
+        val base = if (dot < 0) clipboard.name else clipboard.name.substring(0, dot)
+        val extension = if (dot < 0) "" else clipboard.name.substring(dot)
+        var index = 1
+        while (true) {
+            val name = if (index == 1) message("files.copyName", base, extension)
+                else message("files.copyNameIndexed", base, index, extension)
+            if (name !in used) return RemotePaths.join(directory, name)
+            index++
+        }
+    }
 
     fun pair(endpoint: String, code: String) = run(message("device.pairTask")) {
         require(code.matches(Regex("[0-9]{6}"))) { message("device.pairCodeInvalid") }
@@ -163,29 +321,118 @@ internal class WorkbenchViewModel(
         adb.lines(if (local) null else readySerial(), args).collect(::append)
     }
 
-    fun refreshApps() = run(message("apps.listTask")) { loadApps(readySerial()) }
+    fun refreshApps() {
+        if (task?.isActive == true) return
+        clearAppDetails()
+        run(message("apps.listTask")) { loadApps(readySerial()) }
+    }
 
     private suspend fun loadApps(serial: String) {
-        val query = listOf("shell", "pm", "list", "packages")
-        val system = AdbOutput.parseApps(adb.text(serial, query + "-s")).map(AndroidApp::packageName).toSet()
-        val apps = AdbOutput.parseApps(adb.text(serial, query + "-U"), system)
-        if (mutable.value.device?.serial != serial || mutable.value.device?.ready != true) return
-        val cachedNames = mutable.value.apps.mapNotNull { app -> app.name?.let { app.packageName to it } }.toMap()
-        val labels = try {
-            withTimeoutOrNull(12_000) { adb.packageLabels(serial) }.orEmpty()
+        mutable.update { it.copy(appsLoading = true) }
+        try {
+            val query = listOf("shell", "pm", "list", "packages")
+            val system = AdbOutput.parseApps(adb.text(serial, query + "-s")).map(AndroidApp::packageName).toSet()
+            val apps = AdbOutput.parseApps(adb.text(serial, query + "-U"), system)
+            val disabled = AdbOutput.parseApps(adb.text(serial, query + "-d")).mapTo(HashSet()) { it.packageName }
+            if (mutable.value.device?.serial != serial || mutable.value.device?.ready != true) return
+            val cachedNames = mutable.value.apps.mapNotNull { app -> app.name?.let { app.packageName to it } }.toMap()
+            val labels = try {
+                withTimeoutOrNull(12_000) { adb.packageLabels(serial) }.orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                logger.info("Could not read Android package labels: ${failure.javaClass.simpleName}")
+                emptyMap()
+            }
+            val names = cachedNames + if (labels.isEmpty() && Tool.Scrcpy in mutable.value.paths && screen?.isActive != true) {
+                withTimeoutOrNull(12_000) { readAppNames(serial) }.orEmpty()
+            } else labels
+            if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
+                val labelled = apps.map { app ->
+                    app.copy(name = names[app.packageName], disabled = app.packageName in disabled)
+                }.sortedBy { it.name?.lowercase() ?: it.packageName }
+                mutable.update { it.copy(apps = labelled) }
+            }
+            loadAppIcons(serial)
+        } finally {
+            mutable.update { it.copy(appsLoading = false) }
+        }
+    }
+
+    private suspend fun loadAppIcons(serial: String) {
+        mutable.update { it.copy(appIconsLoading = true) }
+        try {
+            val icons = adb.packageIcons(serial)
+            logger.info("Read ${icons.size} Android package icons")
+            if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
+                mutable.update { state ->
+                    val packages = state.apps.mapTo(HashSet(), AndroidApp::packageName)
+                    state.copy(appIcons = icons.filterKeys { it in packages })
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            logger.info("Could not read Android package labels: ${failure.javaClass.simpleName}")
-            emptyMap()
+            logger.info("Could not read Android package icons: ${failure.message ?: failure.javaClass.simpleName}")
+        } finally {
+            mutable.update { it.copy(appIconsLoading = false) }
         }
-        val names = cachedNames + if (labels.isEmpty() && Tool.Scrcpy in mutable.value.paths && screen?.isActive != true) {
-            withTimeoutOrNull(12_000) { readAppNames(serial) }.orEmpty()
-        } else labels
-        if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
-            val labelled = apps.map { app -> app.copy(name = names[app.packageName]) }
-                .sortedBy { it.name?.lowercase() ?: it.packageName }
-            mutable.update { it.copy(apps = labelled) }
+    }
+
+    fun loadAppDetails(packageName: String) {
+        require(PackageNames.isValid(packageName)) { message("apps.invalidPackage") }
+        val current = mutable.value
+        if (packageName in current.appDetails || packageName in current.appDetailsLoading || appDetailsJobs[packageName]?.isActive == true) return
+        val serial = current.device?.takeIf(Device::ready)?.serial ?: return
+        mutable.update {
+            it.copy(
+                appDetailsLoading = it.appDetailsLoading + packageName,
+                appDetailsErrors = it.appDetailsErrors - packageName,
+            )
+        }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val parsed = AdbOutput.parseAppDetails(adb.text(serial, listOf("shell", "dumpsys", "package", packageName)))
+                val paths = try {
+                    ApkPackages.paths(adb.text(serial, listOf("shell", "pm", "path", packageName)))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val details = parsed.copy(apkPaths = paths.ifEmpty { parsed.apkPaths })
+                if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
+                    mutable.update {
+                        it.copy(
+                            appDetails = it.appDetails + (packageName to details),
+                            appDetailsErrors = it.appDetailsErrors - packageName,
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (mutable.value.device?.serial == serial) {
+                    mutable.update {
+                        it.copy(appDetailsErrors = it.appDetailsErrors + (packageName to (failure.message ?: failure.javaClass.simpleName)))
+                    }
+                }
+            } finally {
+                if (appDetailsJobs[packageName] == coroutineContext[Job]) {
+                    appDetailsJobs.remove(packageName)
+                    mutable.update { it.copy(appDetailsLoading = it.appDetailsLoading - packageName) }
+                }
+            }
+        }
+        appDetailsJobs[packageName] = job
+        job.start()
+    }
+
+    private fun clearAppDetails() {
+        appDetailsJobs.values.forEach { it.cancel() }
+        appDetailsJobs.clear()
+        mutable.update {
+            it.copy(appDetails = emptyMap(), appDetailsLoading = emptySet(), appDetailsErrors = emptyMap())
         }
     }
 
@@ -210,7 +457,10 @@ internal class WorkbenchViewModel(
         val failures = transferApks(serial, commands) { args ->
             adb.lines(serial, args).collect(::append)
         }
-        if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) loadApps(serial)
+        if (mutable.value.device?.serial == serial && mutable.value.device?.ready == true) {
+            clearAppDetails()
+            loadApps(serial)
+        }
         check(failures == 0) { message("apps.importFailed", failures, inputs.size) }
     }
 
@@ -287,13 +537,28 @@ internal class WorkbenchViewModel(
     }
 
     fun pull(remote: String, target: Path) = run(message("files.pullTask")) {
-        val serial = readySerial()
+        pullOne(readySerial(), remote, target)
+    }
+
+    private suspend fun pullOne(serial: String, remote: String, target: Path) {
         withContext(Dispatchers.IO) {
             val staging = Files.createTempDirectory(target.toAbsolutePath().parent, ".adb-pull-")
             try {
                 val file = staging.resolve("download")
-                adb.lines(serial, listOf("pull", remote, file.toString())).collect(::append)
-                check(Files.isRegularFile(file)) { message("files.selectFile") }
+                val adbOutput = StringBuilder()
+                try {
+                    adb.lines(serial, listOf("pull", remote, file.toString())).collect { line ->
+                        adbOutput.appendLine(line)
+                        append(line)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: IllegalStateException) {
+                    val detail = RemoteFiles.pullError(remote, adbOutput.toString())
+                    if (detail != null) throw IllegalStateException(detail, failure)
+                    throw failure
+                }
+                check(Files.exists(file)) { message("files.pullFailed") }
                 Files.move(file, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             } finally {
                 staging.toFile().deleteRecursively()
@@ -305,6 +570,10 @@ internal class WorkbenchViewModel(
 
     fun openLogDirectory() = run(message("tools.openFolderTask"), clear = false) {
         withContext(Dispatchers.IO) { java.awt.Desktop.getDesktop().open(logDirectory.toFile()) }
+    }
+
+    fun openRepository() = run(message("app.repositoryTask"), clear = false) {
+        withContext(Dispatchers.IO) { java.awt.Desktop.getDesktop().browse(java.net.URI(AppInfo.REPOSITORY)) }
     }
 
     fun bugreport(target: Path) = run(message("diagnostics.bugreportTask")) {
@@ -323,6 +592,10 @@ internal class WorkbenchViewModel(
     }
 
     fun exportOutput(target: Path) = exportText(message("output.saveTask"), target, mutable.value.output)
+
+    fun clearOutput() {
+        mutable.update { it.copy(output = "") }
+    }
 
     fun exportLogcat(target: Path) {
         val state = mutable.value

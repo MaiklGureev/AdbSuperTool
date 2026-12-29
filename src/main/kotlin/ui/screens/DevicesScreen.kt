@@ -72,7 +72,10 @@ internal fun DevicesPage(model: WorkbenchViewModel, state: WorkbenchState, busy:
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(message("navigation.connection"), style = MaterialTheme.typography.titleSmall)
-                Field(endpoint, { endpoint = it }, message("device.connectAddress"), Modifier.fillMaxWidth())
+                Field(
+                    endpoint, { endpoint = it }, message("device.connectAddress"), Modifier.fillMaxWidth(),
+                    hint = message("device.connectAddressHint"),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button({ model.connectWifi(endpoint) }, enabled = adbReady && endpoint.isNotBlank()) { Text(message("device.connect")) }
                     TextButton({ model.disconnectWifi(endpoint) }, enabled = adbReady && endpoint.isNotBlank()) { Text(message("device.disconnect")) }
@@ -82,8 +85,14 @@ internal fun DevicesPage(model: WorkbenchViewModel, state: WorkbenchState, busy:
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(message("device.pairAndroid"), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field(pairEndpoint, { pairEndpoint = it }, message("device.pairAddress"), Modifier.weight(1f))
-                    Field(code, { code = it.filter { char -> char in '0'..'9' }.take(6) }, message("device.pairCode"), Modifier.width(78.dp), secret = true)
+                    Field(
+                        pairEndpoint, { pairEndpoint = it }, message("device.pairAddress"), Modifier.weight(1f),
+                        hint = message("device.pairAddressHint"),
+                    )
+                    Field(
+                        code, { code = it.filter { char -> char in '0'..'9' }.take(6) }, message("device.pairCode"),
+                        Modifier.width(78.dp), secret = true, hint = message("device.pairCodeHint"),
+                    )
                 }
                 OutlinedButton({
                     model.pair(pairEndpoint, code)
