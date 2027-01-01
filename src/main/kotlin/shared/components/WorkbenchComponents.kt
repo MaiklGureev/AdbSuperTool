@@ -16,8 +16,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ru.gureev.model.Device
 import ru.gureev.shared.Messages.message
 import ru.gureev.workbench.Activity
@@ -27,8 +25,8 @@ internal fun StatusLabel(label: String, ready: Boolean, description: String? = n
     val colors = MaterialTheme.colorScheme
     val tint = if (ready) colors.primary else colors.onSurfaceVariant
     val text = if (description == null) label else "$label · $description"
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing6)) {
+        Box(Modifier.size(UiDimensions.statusDotSize).clip(CircleShape).background(tint))
         Text(text, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -44,8 +42,8 @@ internal fun deviceStatus(device: Device): String = when (device.state) {
 @Composable
 internal fun Panel(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surface, border = BorderStroke(UiDimensions.borderWidth, colors.outlineVariant)) {
+        Column(Modifier.padding(UiDimensions.panelPadding), verticalArrangement = Arrangement.spacedBy(UiDimensions.panelContentSpacing)) {
             if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
@@ -78,40 +76,40 @@ internal fun Field(
     hint: String? = null,
     onSubmit: (() -> Unit)? = null,
 ) {
-    val fieldTextStyle = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp)
-    OutlinedTextField(
+    AppInput(
         value = value,
         onValueChange = onChange,
-        modifier = modifier.height(AppControlHeight),
+        modifier = modifier,
+        label = label,
+        hint = hint,
         enabled = enabled,
-        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
-        placeholder = hint?.let {
-            { Text(it, style = fieldTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        },
-        singleLine = true,
-        textStyle = fieldTextStyle,
-        keyboardOptions = KeyboardOptions(imeAction = if (onSubmit == null) ImeAction.Default else ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { onSubmit?.invoke() }),
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        secret = secret,
+        onSubmit = onSubmit,
     )
 }
 
 @Composable
 internal fun <T> Choices(
     label: String, items: List<T>, title: (T) -> String, enabled: Boolean = true,
-    modifier: Modifier = Modifier, maxWidth: Dp = 285.dp, fillWidth: Boolean = false, selected: (T) -> Unit,
+    modifier: Modifier = Modifier, maxWidth: Dp = UiDimensions.choiceMaxWidth, fillWidth: Boolean = false,
+    contentPadding: PaddingValues = UiDimensions.defaultButtonPadding,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    selected: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Box(if (fillWidth) modifier.fillMaxWidth() else modifier) {
+    Box(if (fillWidth) modifier.fillMaxWidth() else modifier, propagateMinConstraints = true) {
         AppOutlinedButton(
             { expanded = true },
             modifier = (if (fillWidth) Modifier.fillMaxWidth() else Modifier).widthIn(max = maxWidth),
             enabled = enabled && items.isNotEmpty(),
+            contentPadding = contentPadding,
         ) {
-            Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            leadingIcon?.invoke()
+            if (leadingIcon != null && label.isNotEmpty()) Spacer(Modifier.width(UiDimensions.choiceContentSpacing))
+            if (label.isNotEmpty()) Text(label, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (items.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                Text("▾")
+                Spacer(Modifier.width(UiDimensions.choiceContentSpacing))
+                UiIcon(UiGlyph.ChevronDown)
             }
         }
         DropdownMenu(expanded, { expanded = false }) {

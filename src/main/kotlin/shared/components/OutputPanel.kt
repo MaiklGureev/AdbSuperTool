@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ru.gureev.shared.Messages.message
@@ -23,7 +22,7 @@ internal fun OutputPanel(
     onSave: () -> Unit,
     onClear: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     var detached by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val lineCount = remember(output) { output.trimEnd('\r', '\n').lines().size }
@@ -32,17 +31,16 @@ internal fun OutputPanel(
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().height(UiDimensions.outputHeaderHeight).padding(horizontal = UiDimensions.spacing12),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing4),
             ) {
-                AppTextButton(
+                AppOutlinedButton(
                     { expanded = !expanded },
-                    Modifier.height(AppCompactControlHeight),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    Modifier.height(UiDimensions.compactControlHeight),
+                    contentPadding = PaddingValues(horizontal = UiDimensions.spacing8),
                 ) {
-                    Text(if (expanded) "▾" else "▸")
-                    Spacer(Modifier.width(6.dp))
+                    ButtonIcon(if (expanded) UiGlyph.ChevronDown else UiGlyph.ChevronRight)
                     Text(message("output.panel"))
                 }
                 Text(
@@ -51,16 +49,17 @@ internal fun OutputPanel(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.weight(1f))
-                AppTextButton(copy, Modifier.height(AppCompactControlHeight)) { Text(message("output.copy")) }
-                AppTextButton(onSave, Modifier.height(AppCompactControlHeight), enabled = !busy) { Text(message("output.saveShort")) }
-                AppTextButton(onClear, Modifier.height(AppCompactControlHeight), enabled = !busy) { Text(message("output.clear")) }
-                AppTextButton({ detached = true }, Modifier.height(AppCompactControlHeight)) { Text(message("output.open")) }
+                AppOutlinedButton(copy, Modifier.height(UiDimensions.compactControlHeight)) { Text(message("output.copy")) }
+                AppOutlinedButton(onSave, Modifier.height(UiDimensions.compactControlHeight), enabled = !busy) { Text(message("output.saveShort")) }
+                AppOutlinedButton(onClear, Modifier.height(UiDimensions.compactControlHeight), enabled = !busy) { Text(message("output.clear")) }
+                AppOutlinedButton({ detached = true }, Modifier.height(UiDimensions.compactControlHeight)) { Text(message("output.open")) }
             }
             if (expanded) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 OutputText(
                     output = output,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 280.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = UiDimensions.outputMinimumHeight, max = UiDimensions.outputMaximumHeight)
+                        .padding(horizontal = UiDimensions.spacing16, vertical = UiDimensions.spacing12),
                 )
             }
         }
@@ -90,14 +89,14 @@ private fun OutputDialog(
             Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.85f),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = UiDimensions.dialogElevation,
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(UiDimensions.spacing20), verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing12)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(message("output.panel"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    AppTextButton(onCopy, Modifier.height(AppCompactControlHeight)) { Text(message("output.copy")) }
-                    AppTextButton(onSave, Modifier.height(AppCompactControlHeight), enabled = !busy) { Text(message("output.saveShort")) }
-                    AppTextButton(onClose, Modifier.height(AppCompactControlHeight)) { Text(message("output.close")) }
+                    AppOutlinedButton(onCopy, Modifier.height(UiDimensions.compactControlHeight)) { Text(message("output.copy")) }
+                    AppOutlinedButton(onSave, Modifier.height(UiDimensions.compactControlHeight), enabled = !busy) { Text(message("output.saveShort")) }
+                    AppOutlinedButton(onClose, Modifier.height(UiDimensions.compactControlHeight)) { Text(message("output.close")) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 OutputText(output, Modifier.fillMaxWidth().weight(1f))

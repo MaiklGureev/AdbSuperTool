@@ -27,10 +27,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import ru.gureev.shared.Messages.message
 import ru.gureev.shared.components.AppIconButton
+import ru.gureev.shared.components.UiDimensions
+import ru.gureev.shared.components.UiGlyph
+import ru.gureev.shared.components.UiIcon
 import java.awt.Canvas
 
 @Composable
@@ -39,24 +41,27 @@ internal fun ScreenMirrorPanel(
     onDetach: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    showHeader: Boolean = true,
 ) {
     Surface(modifier, color = MaterialTheme.colorScheme.surface) {
         Column {
-            Row(
-                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(message("screen.panel"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                AppIconButton(
-                    onDetach,
-                    Modifier.semantics { contentDescription = message("screen.detach") },
-                ) { Text("↗") }
-                AppIconButton(
-                    onStop,
-                    Modifier.semantics { contentDescription = message("screen.stop") },
-                ) { Text("×") }
+            if (showHeader) {
+                Row(
+                    Modifier.fillMaxWidth().height(UiDimensions.mirrorHeaderHeight).padding(horizontal = UiDimensions.spacing16),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(message("screen.panel"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    AppIconButton(
+                        onDetach,
+                        Modifier.semantics { contentDescription = message("screen.detach") },
+                    ) { UiIcon(UiGlyph.Detach) }
+                    AppIconButton(
+                        onStop,
+                        Modifier.semantics { contentDescription = message("screen.stop") },
+                    ) { UiIcon(UiGlyph.Close) }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
                 EmbeddedScrcpyWindow(processId, Modifier.fillMaxSize())
             }

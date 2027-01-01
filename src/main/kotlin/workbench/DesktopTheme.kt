@@ -9,8 +9,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import ru.gureev.shared.components.UiDimensions
 
 private val light = lightColorScheme(
     primary = Color(0xFF17644E),
@@ -62,15 +61,22 @@ private val dark = darkColorScheme(
 
 private val baselineType = Typography()
 private val desktopType = Typography(
-    headlineLarge = baselineType.headlineLarge.copy(fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.SemiBold),
+    headlineLarge = baselineType.headlineLarge.copy(
+        fontSize = UiDimensions.headlineFontSize,
+        lineHeight = UiDimensions.headlineLineHeight,
+        fontWeight = FontWeight.SemiBold,
+    ),
     titleMedium = baselineType.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    labelSmall = baselineType.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.6.sp),
+    labelSmall = baselineType.labelSmall.copy(
+        fontSize = UiDimensions.labelSmallFontSize,
+        letterSpacing = UiDimensions.labelSmallLetterSpacing,
+    ),
 )
 private val desktopShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    extraSmall = RoundedCornerShape(UiDimensions.shapeExtraSmall),
+    small = RoundedCornerShape(UiDimensions.shapeSmall),
+    medium = RoundedCornerShape(UiDimensions.shapeMedium),
+    large = RoundedCornerShape(UiDimensions.shapeLarge),
 )
 
 @Composable

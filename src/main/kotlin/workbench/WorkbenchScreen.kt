@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import java.awt.Cursor
 import ru.gureev.model.Tool
 import ru.gureev.shared.Messages.message
@@ -33,8 +32,11 @@ import ru.gureev.feature.screen.ScreenMirrorPanel
 import ru.gureev.feature.screen.ScreenPage
 import ru.gureev.feature.tools.ToolsPage
 import ru.gureev.shared.components.ActivityText
-import ru.gureev.shared.components.AppCompactControlHeight
-import ru.gureev.shared.components.AppTextButton as TextButton
+import ru.gureev.shared.components.UiDimensions
+import ru.gureev.shared.components.UiGlyph
+import ru.gureev.shared.components.UiIcon
+import ru.gureev.shared.components.AppIconButton
+import ru.gureev.shared.components.AppOutlinedButton as OutlinedButton
 import ru.gureev.shared.components.OutputPanel
 import ru.gureev.shared.components.StatusLabel
 import ru.gureev.shared.components.chooseFile
@@ -44,22 +46,24 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
     var page by remember { mutableStateOf(Page.Devices) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val minimumMirrorWidth = 280.dp
+            val minimumMirrorWidth = UiDimensions.mirrorMinimumWidth
             val maximumMirrorWidth = (maxWidth * 0.75f).coerceAtLeast(minimumMirrorWidth)
-            var mirrorWidth by remember { mutableStateOf(340.dp) }
+            var mirrorWidth by remember { mutableStateOf(UiDimensions.mirrorDefaultWidth) }
             val currentMirrorWidth = mirrorWidth.coerceIn(minimumMirrorWidth, maximumMirrorWidth)
+            val compact = maxWidth < UiDimensions.workbenchCompactBreakpoint
+            val androidInApps = page == Page.Apps && state.screenEmbedded && state.screen.processId != null
             Row {
-                Navigation(page, state.theme, state.language, { page = it }, model::theme, model::language)
+                Navigation(page, state.theme, state.language, { page = it }, model::theme, model::language, compact)
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                DeviceBar(state, model.devices::select)
+                DeviceBar(state, model.devices::select, compact)
                 val busy = state.activity is Activity.Running
                 val ready = state.device?.ready == true
                 val controls = ready && !busy
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (compact) UiDimensions.contentCompactHorizontalPadding else UiDimensions.contentHorizontalPadding)) {
                     key(page) {
                         if (page == Page.Logs) {
-                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing12)) {
                                 PageTitle(page)
                                 LogcatPage(
                                     model.logcat,
@@ -75,8 +79,8 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
                                         if (page == Page.Files || page == Page.Apps || page == Page.Processes) Modifier.fillMaxHeight()
                                         else Modifier.verticalScroll(rememberScrollState()),
                                     )
-                                    .padding(bottom = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    .padding(bottom = UiDimensions.contentBottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing16),
                             ) {
                                 PageTitle(page)
                                 when (page) {
@@ -86,7 +90,45 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
                                         busy,
                                         onInstallAdb = { model.tools.install(Tool.Adb) },
                                     )
-                                    Page.Apps -> AppsPage(model.apps, state, ready, Modifier.weight(1f))
+                                    Page.Apps -> AppsPage(
+                                        model = model.apps,
+                                        state = state,
+                                        controls = ready,
+                                        modifier = Modifier.weight(1f),
+                                        dockWidth = currentMirrorWidth,
+                                        androidPanel = if (androidInApps) {
+                                            { panelModifier ->
+                                                ScreenMirrorPanel(
+                                                    processId = state.screen.processId!!,
+                                                    onDetach = model.screen::detachScreen,
+                                                    onStop = model.screen::stopScreen,
+                                                    showHeader = false,
+                                                    modifier = panelModifier,
+                                                )
+                                            }
+                                        } else null,
+                                        androidResizeHandle = if (androidInApps) {
+                                            {
+                                                ScreenMirrorResizeHandle(
+                                                    onResize = { delta ->
+                                                        mirrorWidth = (currentMirrorWidth - delta).coerceIn(minimumMirrorWidth, maximumMirrorWidth)
+                                                    },
+                                                )
+                                            }
+                                        } else null,
+                                        androidActions = if (androidInApps) {
+                                            {
+                                                AppIconButton(
+                                                    model.screen::detachScreen,
+                                                    Modifier.semantics { contentDescription = message("screen.detach") },
+                                                ) { UiIcon(UiGlyph.Detach) }
+                                                AppIconButton(
+                                                    model.screen::stopScreen,
+                                                    Modifier.semantics { contentDescription = message("screen.stop") },
+                                                ) { UiIcon(UiGlyph.Close) }
+                                            }
+                                        } else null,
+                                    )
                                     Page.Processes -> ProcessesPage(
                                         model = model.processes,
                                         state = state,
@@ -133,23 +175,17 @@ internal fun WorkbenchScreen(model: WorkbenchViewModel, state: WorkbenchState) {
                 HorizontalDivider()
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.fillMaxWidth().heightIn(min = UiDimensions.activityBarMinHeight)
+                            .padding(horizontal = UiDimensions.activityBarHorizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing12),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.weight(1f)) { ActivityText(state.activity) }
-                        if (busy) TextButton(model::stopTask, Modifier.height(AppCompactControlHeight)) { Text(message("common.cancel")) }
-                        for (tool in Tool.entries) {
-                            StatusLabel(
-                                label = tool.title,
-                                ready = tool in state.paths,
-                                description = if (tool in state.paths) message("common.readyStatus") else message("common.missingStatus"),
-                            )
-                        }
+                        if (busy) OutlinedButton(model::stopTask, Modifier.height(UiDimensions.compactControlHeight)) { Text(message("common.cancel")) }
                     }
                 }
             }
-                if (state.screenEmbedded && state.screen.processId != null) {
+                if (!androidInApps && state.screenEmbedded && state.screen.processId != null) {
                     ScreenMirrorResizeHandle(
                         onResize = { delta ->
                             mirrorWidth = (currentMirrorWidth - delta).coerceIn(minimumMirrorWidth, maximumMirrorWidth)
@@ -175,7 +211,7 @@ private fun ScreenMirrorResizeHandle(onResize: (Dp) -> Unit) {
     val currentOnResize by rememberUpdatedState(onResize)
     Box(
         Modifier
-            .width(12.dp)
+            .width(UiDimensions.mirrorResizeHandleWidth)
             .fillMaxHeight()
             .hoverable(interaction)
             .pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)))
@@ -189,7 +225,7 @@ private fun ScreenMirrorResizeHandle(onResize: (Dp) -> Unit) {
     ) {
         VerticalDivider(
             modifier = Modifier.align(Alignment.Center),
-            thickness = if (hovered) 3.dp else 1.dp,
+            thickness = if (hovered) UiDimensions.activeDividerWidth else UiDimensions.borderWidth,
             color = if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         )
     }

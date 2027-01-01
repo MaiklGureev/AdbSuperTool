@@ -3,16 +3,16 @@ package ru.gureev
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import ru.gureev.shared.components.AppTextButton as TextButton
+import ru.gureev.shared.components.AppOutlinedButton as OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import org.jetbrains.skia.Image
 import ru.gureev.shared.Messages.message
+import ru.gureev.shared.components.UiDimensions
 import ru.gureev.workbench.DesktopTheme
 import ru.gureev.workbench.WorkbenchScreen
 import ru.gureev.workbench.Activity
@@ -55,9 +55,9 @@ fun main() {
                     },
                     title = message("app.name"),
                     icon = icon,
-                    state = rememberWindowState(width = 1220.dp, height = 800.dp),
+                    state = rememberWindowState(width = UiDimensions.windowDefaultWidth, height = UiDimensions.windowDefaultHeight),
                 ) {
-                    window.minimumSize = Dimension(920, 600)
+                    window.minimumSize = Dimension(UiDimensions.windowMinimumWidth, UiDimensions.windowMinimumHeight)
                     key(state.language) {
                         DesktopTheme(dark) {
                             WorkbenchScreen(model, state)
@@ -66,8 +66,8 @@ fun main() {
                                     onDismissRequest = { confirmClose = false },
                                     title = { Text(message("app.close.title")) },
                                     text = { Text(message("app.close.recording")) },
-                                    confirmButton = { TextButton(::exitApplication) { Text(message("app.close.confirm")) } },
-                                    dismissButton = { TextButton({ confirmClose = false }) { Text(message("app.close.back")) } },
+                                    confirmButton = { OutlinedButton(::exitApplication) { Text(message("app.close.confirm")) } },
+                                    dismissButton = { OutlinedButton({ confirmClose = false }) { Text(message("app.close.back")) } },
                                 )
                             }
                         }

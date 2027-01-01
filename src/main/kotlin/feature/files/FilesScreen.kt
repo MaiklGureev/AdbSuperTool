@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
-import ru.gureev.shared.components.AppControlHeight
+import ru.gureev.shared.components.UiDimensions
+import ru.gureev.shared.components.UiGlyph
+import ru.gureev.shared.components.UiIcon
+import ru.gureev.shared.components.ButtonIcon
+import ru.gureev.shared.components.AppSearchInput
 import ru.gureev.shared.components.AppButton as Button
 import ru.gureev.shared.components.AppFilterChip as FilterChip
 import ru.gureev.shared.components.AppIconButton as IconButton
 import ru.gureev.shared.components.AppOutlinedButton as OutlinedButton
-import ru.gureev.shared.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -29,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import ru.gureev.model.DeviceFile
 import ru.gureev.model.DeviceFileKind
 import ru.gureev.shared.Messages.message
@@ -109,10 +111,10 @@ internal fun FilesPage(
         },
     ) {
         Panel(null, Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                NavigationButton("←", message("files.back"), controls && files.canGoBack, model::backDirectory)
-                NavigationButton("→", message("files.forward"), controls && files.canGoForward, model::forwardDirectory)
-                NavigationButton("↑", message("files.up"), controls && files.path != "/", model::parentDirectory)
+            Row(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing6), verticalAlignment = Alignment.CenterVertically) {
+                NavigationButton(UiGlyph.Back, message("files.back"), controls && files.canGoBack, model::backDirectory)
+                NavigationButton(UiGlyph.Forward, message("files.forward"), controls && files.canGoForward, model::forwardDirectory)
+                NavigationButton(UiGlyph.Up, message("files.up"), controls && files.path != "/", model::parentDirectory)
                 if (editPath) {
                     Field(
                         pathInput, { pathInput = it }, message("files.devicePath"),
@@ -128,51 +130,57 @@ internal fun FilesPage(
                 } else {
                     Surface(
                         onClick = { editPath = true },
-                        modifier = Modifier.weight(1f).height(AppControlHeight),
+                        modifier = Modifier.weight(1f).height(UiDimensions.fieldHeight),
                         shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(UiDimensions.borderWidth, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         FileBreadcrumbs(model, files, controls, Modifier.fillMaxSize())
                     }
                 }
-                NavigationButton("↻", message("common.refreshList"), controls, model::refreshFiles)
-                OutlinedTextField(
+                NavigationButton(UiGlyph.Refresh, message("common.refreshList"), controls, model::refreshFiles)
+                AppSearchInput(
                     value = filterInput,
                     onValueChange = { filterInput = it },
-                    modifier = Modifier.width(240.dp).height(AppControlHeight).focusRequester(filterFocus)
-                        .semantics { contentDescription = message("files.filter") },
+                    label = message("files.filter"),
+                    modifier = Modifier.width(UiDimensions.filesFilterWidth).focusRequester(filterFocus),
+                    hint = message("files.filterHint"),
                     enabled = files.entries.isNotEmpty(),
-                    placeholder = {
-                        Text(
-                            "⌕ ${message("files.filter")}: ${message("files.filterHint")}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
                 )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing8), verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing4)) {
                 Button({
                     chooseFile(message("files.push"), false)?.let(model::pushFile)
-                }, enabled = controls) { Text("↑ ${message("files.push")}") }
-                OutlinedButton({ create = true }, enabled = controls) { Text("+ ${message("files.createFolder")}") }
+                }, enabled = controls) {
+                    ButtonIcon(UiGlyph.Import)
+                    Text(message("files.push"))
+                }
+                OutlinedButton({ create = true }, enabled = controls) {
+                    ButtonIcon(UiGlyph.Add)
+                    Text(message("files.createFolder"))
+                }
                 OutlinedButton(
                     { download(selectedEntries) },
                     enabled = controls && selectedEntries.isNotEmpty(),
-                ) { Text("↓ ${message("files.pull")}") }
+                ) {
+                    ButtonIcon(UiGlyph.Export)
+                    Text(message("files.pull"))
+                }
                 OutlinedButton(
                     { delete = selectedEntries },
                     enabled = controls && selectedEntries.isNotEmpty(),
-                ) { Text("🗑 ${message("files.delete")}", color = MaterialTheme.colorScheme.error) }
+                ) {
+                    ButtonIcon(UiGlyph.Delete)
+                    Text(message("files.delete"), color = MaterialTheme.colorScheme.error)
+                }
                 var actionsExpanded by remember { mutableStateOf(false) }
                 Box {
                     OutlinedButton(
                         { actionsExpanded = true },
                         enabled = controls && (selected != null || files.clipboard != null),
-                    ) { Text("⋯ ${message("files.more")}") }
+                    ) {
+                        ButtonIcon(UiGlyph.More)
+                        Text(message("files.more"))
+                    }
                     DropdownMenu(actionsExpanded, { actionsExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text(message("files.copy")) },
@@ -194,8 +202,11 @@ internal fun FilesPage(
                 FilterChip(
                     showHidden,
                     { showHidden = !showHidden },
-                    { Text("👁 ${message("files.hidden")}") },
-                    modifier = Modifier.height(AppControlHeight),
+                    {
+                        ButtonIcon(UiGlyph.Visible)
+                        Text(message("files.hidden"))
+                    },
+                    modifier = Modifier.height(UiDimensions.controlHeight),
                     enabled = files.entries.isNotEmpty(),
                 )
             }
@@ -311,36 +322,36 @@ internal fun FilesPage(
                     )
                 },
                 confirmButton = {
-                    TextButton({ model.deleteFiles(selection); delete = null }, danger = true) {
+                    OutlinedButton({ model.deleteFiles(selection); delete = null }, danger = true) {
                         Text(message("files.delete"))
                     }
                 },
-                dismissButton = { TextButton({ delete = null }) { Text(message("common.cancel")) } },
+                dismissButton = { OutlinedButton({ delete = null }) { Text(message("common.cancel")) } },
             )
         }
     }
 }
 
 @Composable
-private fun NavigationButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun NavigationButton(glyph: UiGlyph, description: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(40.dp).semantics { contentDescription = description },
-    ) { Text(symbol, style = MaterialTheme.typography.titleLarge) }
+        modifier = Modifier.size(UiDimensions.filesNavigationButtonSize).semantics { contentDescription = description },
+    ) { UiIcon(glyph) }
 }
 
 @Composable
 private fun FileBreadcrumbs(model: FilesViewModel, files: FileBrowserState, controls: Boolean, modifier: Modifier = Modifier) {
     Row(
-        modifier.horizontalScroll(rememberScrollState()).padding(start = 6.dp),
+        modifier.horizontalScroll(rememberScrollState()).padding(start = UiDimensions.spacing6),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Breadcrumb("/", "/", controls, model::openDirectory)
         var target = ""
         for (segment in files.path.split('/').filter(String::isNotEmpty)) {
             target += "/$segment"
-            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            UiIcon(UiGlyph.ChevronRight, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Breadcrumb(segment, target, controls, model::openDirectory)
         }
     }
@@ -348,11 +359,11 @@ private fun FileBreadcrumbs(model: FilesViewModel, files: FileBrowserState, cont
 
 @Composable
 private fun Breadcrumb(label: String, path: String, enabled: Boolean, open: (String) -> Unit) {
-    TextButton(
+    OutlinedButton(
         onClick = { open(path) },
         enabled = enabled,
-        modifier = Modifier.height(32.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp),
+        modifier = Modifier.height(UiDimensions.filesBreadcrumbHeight),
+        contentPadding = PaddingValues(horizontal = UiDimensions.spacing6),
     ) { Text(label, maxLines = 1) }
 }
 
@@ -371,11 +382,11 @@ private fun QuickAccess(model: FilesViewModel, controls: Boolean) {
             "/system" to "/system",
         )
         for ((label, path) in locations) {
-            TextButton(
+            OutlinedButton(
                 onClick = { model.openDirectory(path) },
                 enabled = controls,
-                modifier = Modifier.height(32.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.height(UiDimensions.filesBreadcrumbHeight),
+                contentPadding = PaddingValues(horizontal = UiDimensions.spacing8),
             ) { Text(label, maxLines = 1) }
         }
     }
@@ -395,21 +406,21 @@ private fun FileHeader(
         else -> ToggleableState.Indeterminate
     }
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = UiDimensions.spacing10),
+        horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing10),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TriStateCheckbox(
             state = selectionState,
             onClick = onToggleAll,
             enabled = enabled && entries.isNotEmpty(),
-            modifier = Modifier.size(34.dp).semantics { contentDescription = message("files.selectAll") },
+            modifier = Modifier.size(UiDimensions.filesCheckboxSize).semantics { contentDescription = message("files.selectAll") },
         )
-        Spacer(Modifier.width(24.dp))
+        Spacer(Modifier.width(UiDimensions.spacing24))
         Text(message("files.name"), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-        Text(message("files.size"), Modifier.width(82.dp), style = MaterialTheme.typography.labelMedium)
-        Text(message("files.modified"), Modifier.width(128.dp), style = MaterialTheme.typography.labelMedium)
-        Text(message("files.permissions"), Modifier.width(104.dp), style = MaterialTheme.typography.labelMedium)
+        Text(message("files.size"), Modifier.width(UiDimensions.filesSizeColumnWidth), style = MaterialTheme.typography.labelMedium)
+        Text(message("files.modified"), Modifier.width(UiDimensions.filesModifiedColumnWidth), style = MaterialTheme.typography.labelMedium)
+        Text(message("files.permissions"), Modifier.width(UiDimensions.filesPermissionsColumnWidth), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -454,19 +465,19 @@ private fun FileRow(
         },
     ) {
         Row(
-            Modifier.heightIn(min = 34.dp).padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.heightIn(min = UiDimensions.filesRowMinimumHeight).padding(horizontal = UiDimensions.spacing10),
+            horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing10),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(
                 checked = selected,
                 onCheckedChange = { onToggle() },
                 enabled = enabled,
-                modifier = Modifier.size(34.dp).semantics { contentDescription = file.name },
+                modifier = Modifier.size(UiDimensions.filesCheckboxSize).semantics { contentDescription = file.name },
             )
-            Text(
-                fileIcon(file),
-                Modifier.width(24.dp),
+            UiIcon(
+                fileGlyph(file),
+                Modifier.width(UiDimensions.filesIconColumnWidth),
                 color = if (file.isDirectory) colors.primary else colors.onSurfaceVariant,
             )
             Text(
@@ -475,11 +486,11 @@ private fun FileRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(formatFileSize(file), Modifier.width(82.dp), style = MaterialTheme.typography.bodySmall)
-            Text(file.modified, Modifier.width(128.dp), style = MaterialTheme.typography.bodySmall)
+            Text(formatFileSize(file), Modifier.width(UiDimensions.filesSizeColumnWidth), style = MaterialTheme.typography.bodySmall)
+            Text(file.modified, Modifier.width(UiDimensions.filesModifiedColumnWidth), style = MaterialTheme.typography.bodySmall)
             Text(
                 file.permissions,
-                Modifier.width(104.dp),
+                Modifier.width(UiDimensions.filesPermissionsColumnWidth),
                 fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
@@ -489,15 +500,15 @@ private fun FileRow(
     }
 }
 
-private fun fileIcon(file: DeviceFile): String = when (file.kind) {
-    DeviceFileKind.Directory -> "📁"
-    DeviceFileKind.Link -> "🔗"
-    DeviceFileKind.Other -> "▣"
+private fun fileGlyph(file: DeviceFile): UiGlyph = when (file.kind) {
+    DeviceFileKind.Directory -> UiGlyph.Folder
+    DeviceFileKind.Link -> UiGlyph.Link
+    DeviceFileKind.Other -> UiGlyph.File
     DeviceFileKind.File -> when (file.name.substringAfterLast('.', "").lowercase()) {
-        "apk", "apks", "xapk", "zip", "tar", "gz", "7z", "rar" -> "📦"
-        "jpg", "jpeg", "png", "gif", "webp", "bmp" -> "🖼"
-        "db", "sqlite", "sqlite3" -> "▤"
-        else -> "📄"
+        "apk", "apks", "xapk", "zip", "tar", "gz", "7z", "rar" -> UiGlyph.Archive
+        "jpg", "jpeg", "png", "gif", "webp", "bmp" -> UiGlyph.Image
+        "db", "sqlite", "sqlite3" -> UiGlyph.Database
+        else -> UiGlyph.File
     }
 }
 
@@ -515,8 +526,8 @@ private fun FileNameDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Field(name, { name = it }, message("files.name"), Modifier.fillMaxWidth(), hint = hint) },
-        confirmButton = { TextButton({ onConfirm(name) }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onDismiss) { Text(message("common.cancel")) } },
+        confirmButton = { OutlinedButton({ onConfirm(name) }, enabled = name.isNotBlank()) { Text(confirm) } },
+        dismissButton = { OutlinedButton(onDismiss) { Text(message("common.cancel")) } },
     )
 }
 

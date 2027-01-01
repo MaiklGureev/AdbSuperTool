@@ -9,12 +9,12 @@ import ru.gureev.shared.components.AppOutlinedButton as OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import ru.gureev.model.Tool
 import ru.gureev.shared.Messages.message
 import ru.gureev.shared.components.ActivityText
 import ru.gureev.shared.components.Panel
 import ru.gureev.shared.components.SupportingText
+import ru.gureev.shared.components.UiDimensions
 import ru.gureev.shared.components.chooseFile
 import ru.gureev.workbench.Activity
 import ru.gureev.workbench.WorkbenchState
@@ -32,11 +32,11 @@ internal fun ScreenPage(
     val enabled = ready && Tool.Scrcpy in state.paths && !running
     Panel(message("screen.panel")) {
         SupportingText(message("screen.controlHelp"))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing8)) {
             FilterChip(viewOnly, { viewOnly = !viewOnly }, { Text(message("screen.viewOnly")) }, enabled = !running)
             FilterChip(audio, { audio = !audio }, { Text(message("screen.audio")) }, enabled = !running)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing8)) {
             Button({ model.startScreen(control = !viewOnly, audio = audio) }, enabled = enabled) {
                 Text(if (viewOnly) message("screen.openViewer") else message("screen.openControl"))
             }
@@ -50,7 +50,7 @@ internal fun ScreenPage(
             }, enabled = ready && state.activity !is Activity.Running) { Text(message("screen.screenshot")) }
         }
         if (state.screenActive) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing8)) {
                 if (state.screen.embeddingSupported) {
                     OutlinedButton(if (state.screen.detached) model::attachScreen else model::detachScreen) {
                         Text(message(if (state.screen.detached) "screen.attach" else "screen.detach"))

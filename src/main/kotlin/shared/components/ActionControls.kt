@@ -34,11 +34,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import java.awt.Cursor
-
-internal val AppControlHeight = 56.dp
-internal val AppCompactControlHeight = 40.dp
 
 @Composable
 internal fun AppButton(
@@ -67,7 +63,7 @@ internal fun AppOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = DefaultButtonPadding,
+    contentPadding: PaddingValues = UiDimensions.defaultButtonPadding,
     danger: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -83,31 +79,6 @@ internal fun AppOutlinedButton(
             hoveredContent = if (danger) colors.onErrorContainer else colors.onPrimaryContainer,
             border = if (danger) colors.error else colors.outlineVariant,
             hoveredBorder = if (danger) colors.error else colors.primary,
-        ),
-        contentPadding = contentPadding,
-        content = content,
-    )
-}
-
-@Composable
-internal fun AppTextButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    contentPadding: PaddingValues = DefaultTextPadding,
-    danger: Boolean = false,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    ActionContainer(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        style = ActionStyle(
-            container = Color.Transparent,
-            content = if (danger) colors.error else colors.primary,
-            hoveredContainer = colors.hoverContainer(danger),
-            hoveredContent = if (danger) colors.onErrorContainer else colors.onPrimaryContainer,
         ),
         contentPadding = contentPadding,
         content = content,
@@ -156,9 +127,9 @@ internal fun AppIconButton(
             hoveredContent = colors.onPrimaryContainer,
         ),
         shape = CircleShape,
-        contentPadding = PaddingValues(0.dp),
-        minWidth = AppCompactControlHeight,
-        minHeight = AppCompactControlHeight,
+        contentPadding = PaddingValues(UiDimensions.none),
+        minWidth = UiDimensions.compactControlHeight,
+        minHeight = UiDimensions.compactControlHeight,
     ) { content() }
 }
 
@@ -183,9 +154,9 @@ internal fun AppFilterChip(
             border = if (selected) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant,
             hoveredBorder = colors.primary,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        minWidth = 0.dp,
-        minHeight = AppControlHeight,
+        contentPadding = PaddingValues(horizontal = UiDimensions.filterChipHorizontalPadding, vertical = UiDimensions.filterChipVerticalPadding),
+        minWidth = UiDimensions.none,
+        minHeight = UiDimensions.compactControlHeight,
     ) { label() }
 }
 
@@ -196,9 +167,9 @@ private fun ActionContainer(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = MaterialTheme.shapes.small,
-    contentPadding: PaddingValues = DefaultButtonPadding,
-    minWidth: Dp = 64.dp,
-    minHeight: Dp = AppControlHeight,
+    contentPadding: PaddingValues = UiDimensions.defaultButtonPadding,
+    minWidth: Dp = UiDimensions.buttonMinWidth,
+    minHeight: Dp = UiDimensions.controlHeight,
     content: @Composable RowScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -236,7 +207,7 @@ private fun ActionContainer(
                 .clip(shape)
                 .background(actualContainer)
                 .then(
-                    if (style.border != null || focused) Modifier.border(1.dp, actualBorder, shape) else Modifier,
+                    if (style.border != null || focused) Modifier.border(UiDimensions.borderWidth, actualBorder, shape) else Modifier,
                 )
                 .clickable(
                     interactionSource = source,
@@ -283,6 +254,3 @@ private fun Color.blend(other: Color, fraction: Float) = Color(
     blue = blue + (other.blue - blue) * fraction,
     alpha = alpha + (other.alpha - alpha) * fraction,
 )
-
-private val DefaultButtonPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp)
-private val DefaultTextPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)

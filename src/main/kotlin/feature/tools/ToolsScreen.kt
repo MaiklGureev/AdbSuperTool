@@ -6,16 +6,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import ru.gureev.model.Tool
 import ru.gureev.shared.AppInfo
 import ru.gureev.shared.Messages.message
 import ru.gureev.shared.components.Panel
 import ru.gureev.shared.components.AppButton as Button
 import ru.gureev.shared.components.AppOutlinedButton as OutlinedButton
-import ru.gureev.shared.components.AppTextButton as TextButton
 import ru.gureev.shared.components.StatusLabel
 import ru.gureev.shared.components.SupportingText
+import ru.gureev.shared.components.UiDimensions
 import ru.gureev.workbench.WorkbenchState
 import java.awt.Desktop as SystemDesktop
 
@@ -31,11 +30,11 @@ internal fun ToolsPage(
         Tool.entries.forEachIndexed { index, tool ->
             if (index > 0) HorizontalDivider()
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 60.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().heightIn(min = UiDimensions.toolsRowMinimumHeight),
+                horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing12), verticalAlignment = Alignment.CenterVertically,
             ) {
                 val path = state.paths[tool]
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing4)) {
                     Text(
                         when (tool) {
                             Tool.Adb -> message("tools.adb")
@@ -61,10 +60,10 @@ internal fun ToolsPage(
     Panel(message("app.about")) {
         Text(message("app.name"), style = MaterialTheme.typography.titleSmall)
         SupportingText(message("app.version", AppInfo.version))
-        TextButton(
+        OutlinedButton(
             onClick = model::openRepository,
             enabled = !busy && SystemDesktop.isDesktopSupported(),
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(UiDimensions.none),
         ) { Text(AppInfo.REPOSITORY) }
     }
 }

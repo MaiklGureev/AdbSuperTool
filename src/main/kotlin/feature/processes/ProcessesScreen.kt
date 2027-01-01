@@ -29,16 +29,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import ru.gureev.model.AndroidProcess
 import ru.gureev.shared.Messages.message
-import ru.gureev.shared.components.AppCompactControlHeight
-import ru.gureev.shared.components.AppControlHeight
+import ru.gureev.shared.components.UiDimensions
+import ru.gureev.shared.components.UiGlyph
+import ru.gureev.shared.components.UiIcon
+import ru.gureev.shared.components.ButtonIcon
+import ru.gureev.shared.components.AppSearchInput
 import ru.gureev.shared.components.AppFilledTonalButton as FilledTonalButton
 import ru.gureev.shared.components.AppFilterChip as FilterChip
 import ru.gureev.shared.components.AppOutlinedButton as OutlinedButton
-import ru.gureev.shared.components.AppTextButton as TextButton
 import ru.gureev.shared.components.Choices
 import ru.gureev.shared.components.Panel
 import ru.gureev.shared.components.SupportingText
@@ -142,48 +143,40 @@ internal fun ProcessesPage(
 
     Column(modifier.fillMaxWidth()) {
         Panel(null, Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+            Row(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing8), verticalAlignment = Alignment.CenterVertically) {
+                AppSearchInput(
                     value = search,
                     onValueChange = { search = it },
-                    modifier = Modifier.weight(1f).height(AppControlHeight)
-                        .semantics { contentDescription = message("processes.search") },
+                    label = message("processes.search"),
+                    modifier = Modifier.weight(1f),
+                    hint = message("processes.searchHint"),
                     enabled = processState.entries.isNotEmpty(),
-                    placeholder = {
-                        Text(
-                            "⌕ ${message("processes.searchHint")}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedButton({
                     chooseFile(message("processes.export"), true, "android-processes.csv")?.let {
                         model.exportProcesses(visible, it)
                     }
-                }, enabled = controls && visible.isNotEmpty(), modifier = Modifier.height(AppControlHeight)) {
-                    Text("↓ ${message("processes.export")}")
+                }, enabled = controls && visible.isNotEmpty(), modifier = Modifier.height(UiDimensions.fieldHeight)) {
+                    ButtonIcon(UiGlyph.Export)
+                    Text(message("processes.export"))
                 }
                 OutlinedButton(
                     onClick = model::refreshProcesses,
                     enabled = controls && !processState.loading,
-                    modifier = Modifier.height(AppControlHeight),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.height(UiDimensions.fieldHeight),
+                    contentPadding = PaddingValues(horizontal = UiDimensions.refreshButtonHorizontalPadding),
                 ) {
                     if (processState.loading) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(UiDimensions.progressIndicatorSize), strokeWidth = UiDimensions.progressIndicatorStrokeWidth)
                     } else {
-                        Text("↻", style = MaterialTheme.typography.titleLarge)
+                        UiIcon(UiGlyph.Refresh)
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(UiDimensions.spacing6))
                     Text(message("common.refresh"))
                 }
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing8), verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing4)) {
                 ProcessFilter.entries.forEach { item ->
                     val count = when (item) {
                         ProcessFilter.All -> processState.entries.size
@@ -202,27 +195,26 @@ internal fun ProcessesPage(
                     onClick = { model.setProcessAutoRefresh(!processState.autoRefresh) },
                     label = { Text(message("processes.autoRefresh")) },
                 )
-                Box(Modifier.height(AppControlHeight)) {
-                    Choices(
-                        label = message("processes.refreshInterval", processState.refreshIntervalSeconds),
-                        items = listOf(2, 5, 10, 30),
-                        title = { message("processes.refreshInterval", it) },
-                        enabled = processState.autoRefresh,
-                        selected = model::setProcessRefreshInterval,
-                    )
-                }
+                Choices(
+                    label = message("processes.refreshInterval", processState.refreshIntervalSeconds),
+                    items = listOf(2, 5, 10, 30),
+                    title = { message("processes.refreshInterval", it) },
+                    enabled = processState.autoRefresh,
+                    modifier = Modifier.height(UiDimensions.compactControlHeight),
+                    selected = model::setProcessRefreshInterval,
+                )
             }
 
             processState.error?.let { error ->
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing16)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     when {
                         processState.loading && processState.entries.isEmpty() -> {
                             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing10)) {
                                     CircularProgressIndicator()
                                     SupportingText(message("processes.loading"))
                                 }
@@ -241,12 +233,12 @@ internal fun ProcessesPage(
                         }
                         else -> {
                             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                                val tableWidth = maxWidth.coerceAtLeast(TABLE_MIN_WIDTH)
+                                val tableWidth = maxWidth.coerceAtLeast(UiDimensions.processTableMinimumWidth)
                                 val horizontal = rememberScrollState()
                                 val vertical = rememberLazyListState()
                                 Row(Modifier.fillMaxSize().horizontalScroll(horizontal)) {
                                     Column(
-                                        Modifier.width(tableWidth).fillMaxHeight().padding(end = 10.dp, bottom = 12.dp),
+                                        Modifier.width(tableWidth).fillMaxHeight().padding(end = UiDimensions.spacing10, bottom = UiDimensions.spacing12),
                                     ) {
                                         ProcessHeader(sort, ascending, changeSort)
                                         LazyColumn(
@@ -312,7 +304,7 @@ internal fun ProcessesPage(
                                 VerticalScrollbar(
                                     adapter = rememberScrollbarAdapter(vertical),
                                     modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight()
-                                        .padding(top = 42.dp, bottom = 12.dp),
+                                        .padding(top = UiDimensions.processHeaderHeight, bottom = UiDimensions.spacing12),
                                 )
                                 HorizontalScrollbar(
                                     adapter = rememberScrollbarAdapter(horizontal),
@@ -364,12 +356,12 @@ internal fun ProcessesPage(
                 )
             },
             confirmButton = {
-                TextButton({
+                OutlinedButton({
                     model.terminateProcess(process, action.force)
                     confirmation = null
                 }, danger = true) { Text(processStopTitle(process, action.force)) }
             },
-            dismissButton = { TextButton({ confirmation = null }) { Text(message("common.cancel")) } },
+            dismissButton = { OutlinedButton({ confirmation = null }) { Text(message("common.cancel")) } },
         )
     }
 
@@ -388,17 +380,17 @@ internal fun ProcessesPage(
 @Composable
 private fun ProcessHeader(sort: ProcessSort, ascending: Boolean, onSort: (ProcessSort) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(42.dp).background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().height(UiDimensions.processHeaderHeight).background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = UiDimensions.spacing8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProcessHeaderCell(ProcessSort.Name, sort, ascending, onSort, Modifier.weight(1f))
-        ProcessHeaderCell(ProcessSort.Pid, sort, ascending, onSort, Modifier.width(72.dp))
-        ProcessHeaderCell(ProcessSort.ParentPid, sort, ascending, onSort, Modifier.width(72.dp))
-        ProcessHeaderCell(ProcessSort.User, sort, ascending, onSort, Modifier.width(112.dp))
-        ProcessHeaderCell(ProcessSort.Rss, sort, ascending, onSort, Modifier.width(92.dp))
-        ProcessHeaderCell(ProcessSort.State, sort, ascending, onSort, Modifier.width(66.dp))
-        ProcessHeaderCell(ProcessSort.CpuTime, sort, ascending, onSort, Modifier.width(100.dp))
+        ProcessHeaderCell(ProcessSort.Pid, sort, ascending, onSort, Modifier.width(UiDimensions.processPidColumnWidth))
+        ProcessHeaderCell(ProcessSort.ParentPid, sort, ascending, onSort, Modifier.width(UiDimensions.processPidColumnWidth))
+        ProcessHeaderCell(ProcessSort.User, sort, ascending, onSort, Modifier.width(UiDimensions.processUserColumnWidth))
+        ProcessHeaderCell(ProcessSort.Rss, sort, ascending, onSort, Modifier.width(UiDimensions.processRssColumnWidth))
+        ProcessHeaderCell(ProcessSort.State, sort, ascending, onSort, Modifier.width(UiDimensions.processStateColumnWidth))
+        ProcessHeaderCell(ProcessSort.CpuTime, sort, ascending, onSort, Modifier.width(UiDimensions.processCpuTimeColumnWidth))
     }
 }
 
@@ -410,17 +402,22 @@ private fun ProcessHeaderCell(
     onSort: (ProcessSort) -> Unit,
     modifier: Modifier,
 ) {
-    TextButton(
+    OutlinedButton(
         onClick = { onSort(column) },
-        modifier = modifier.height(AppCompactControlHeight),
-        contentPadding = PaddingValues(horizontal = 6.dp),
+        modifier = modifier.height(UiDimensions.compactControlHeight),
+        contentPadding = PaddingValues(horizontal = UiDimensions.spacing6),
     ) {
         Text(
-            column.title + if (selected == column) if (ascending) " ↑" else " ↓" else "",
+            column.title,
+            Modifier.weight(1f, fill = false),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium,
         )
+        if (selected == column) {
+            Spacer(Modifier.width(UiDimensions.spacing2))
+            UiIcon(if (ascending) UiGlyph.ChevronUp else UiGlyph.ChevronDown)
+        }
     }
 }
 
@@ -454,7 +451,7 @@ private fun ProcessRow(
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().height(UiDimensions.processRowHeight).padding(horizontal = UiDimensions.spacing14),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -465,12 +462,12 @@ private fun ProcessRow(
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 style = MaterialTheme.typography.bodySmall,
             )
-            ProcessCell(process.pid.toString(), Modifier.width(72.dp))
-            ProcessCell(process.parentPid?.toString() ?: "—", Modifier.width(72.dp))
-            ProcessCell(process.user, Modifier.width(112.dp))
-            ProcessCell(formatMemory(process.residentSizeKb), Modifier.width(92.dp))
-            ProcessCell(process.state ?: "—", Modifier.width(66.dp))
-            ProcessCell(process.cpuTime ?: "—", Modifier.width(100.dp))
+            ProcessCell(process.pid.toString(), Modifier.width(UiDimensions.processPidColumnWidth))
+            ProcessCell(process.parentPid?.toString() ?: "—", Modifier.width(UiDimensions.processPidColumnWidth))
+            ProcessCell(process.user, Modifier.width(UiDimensions.processUserColumnWidth))
+            ProcessCell(formatMemory(process.residentSizeKb), Modifier.width(UiDimensions.processRssColumnWidth))
+            ProcessCell(process.state ?: "—", Modifier.width(UiDimensions.processStateColumnWidth))
+            ProcessCell(process.cpuTime ?: "—", Modifier.width(UiDimensions.processCpuTimeColumnWidth))
         }
     }
 }
@@ -497,13 +494,13 @@ private fun ProcessInspector(
     onTerminate: (AndroidProcess, Boolean) -> Unit,
 ) {
     Surface(
-        modifier = Modifier.width(320.dp).fillMaxHeight(),
+        modifier = Modifier.width(UiDimensions.processInspectorWidth).fillMaxHeight(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(UiDimensions.borderWidth, MaterialTheme.colorScheme.outlineVariant),
     ) {
         if (process == null) {
-            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(UiDimensions.spacing20), contentAlignment = Alignment.Center) {
                 SupportingText(message("processes.selectProcess"))
             }
             return@Surface
@@ -511,10 +508,15 @@ private fun ProcessInspector(
         Box(Modifier.fillMaxSize()) {
             val inspectorScroll = rememberScrollState()
             Column(
-                Modifier.fillMaxSize().verticalScroll(inspectorScroll).padding(start = 16.dp, top = 16.dp, end = 22.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxSize().verticalScroll(inspectorScroll).padding(
+                    start = UiDimensions.spacing16,
+                    top = UiDimensions.spacing16,
+                    end = UiDimensions.spacing22,
+                    bottom = UiDimensions.spacing16,
+                ),
+                verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing12),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing5)) {
                     Text(
                         process.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -528,7 +530,7 @@ private fun ProcessInspector(
                     )
                 }
                 Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(UiDimensions.spacing12), verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing10)) {
                         ProcessInfoLine(message("processes.pid"), process.pid.toString())
                         ProcessInfoLine(message("processes.parentPid"), process.parentPid?.toString() ?: "—")
                         ProcessInfoLine(message("processes.user"), process.user)
@@ -540,7 +542,8 @@ private fun ProcessInspector(
                     }
                 }
                 OutlinedButton({ onOpenLogs(process) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("▤ ${message("processes.openLogs")}")
+                    ButtonIcon(UiGlyph.Logs)
+                    Text(message("processes.openLogs"))
                 }
                 OutlinedButton({ onPriority(process) }, enabled = controls, modifier = Modifier.fillMaxWidth()) {
                     Text(message("processes.priority"))
@@ -575,10 +578,10 @@ private fun ProcessInspector(
 
 @Composable
 private fun ProcessInfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiDimensions.spacing12)) {
         Text(
             label,
-            Modifier.width(92.dp),
+            Modifier.width(UiDimensions.processInfoLabelWidth),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -600,7 +603,7 @@ private fun ProcessPriorityDialog(process: AndroidProcess, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         title = { Text(message("processes.priority")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(UiDimensions.spacing12)) {
                 Text("${process.name} · PID ${process.pid}")
                 Text(message("processes.priorityValue", priority.toInt()), style = MaterialTheme.typography.titleMedium)
                 Slider(
@@ -617,9 +620,9 @@ private fun ProcessPriorityDialog(process: AndroidProcess, onDismiss: () -> Unit
             }
         },
         confirmButton = {
-            TextButton({ onConfirm(priority.toInt()) }) { Text(message("common.confirm")) }
+            OutlinedButton({ onConfirm(priority.toInt()) }) { Text(message("common.confirm")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text(message("common.cancel")) } },
+        dismissButton = { OutlinedButton(onDismiss) { Text(message("common.cancel")) } },
     )
 }
 
@@ -638,5 +641,3 @@ private fun formatMemory(kilobytes: Long?): String {
     if (mebibytes < 1024) return "%.1f MiB".format(mebibytes)
     return "%.2f GiB".format(mebibytes / 1024.0)
 }
-
-private val TABLE_MIN_WIDTH = 900.dp
