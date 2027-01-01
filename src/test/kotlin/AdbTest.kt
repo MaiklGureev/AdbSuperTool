@@ -33,6 +33,8 @@ import ru.gureev.feature.apps.AppAction
 import ru.gureev.feature.files.FileBrowserState
 import ru.gureev.feature.files.FileNavigation
 import ru.gureev.feature.logcat.LogcatFilters
+import ru.gureev.feature.logcat.appendLogLines
+import ru.gureev.feature.logcat.logMatchRanges
 import ru.gureev.workbench.Theme
 import ru.gureev.feature.screen.ScreenState
 import ru.gureev.feature.screen.isScreenFrameLine
@@ -164,8 +166,20 @@ class AdbTest {
         assertEquals(listOf(lines[2]), LogcatFilters(levels = "WE", query = "second").applyTo(lines))
         assertEquals(listOf(lines[2]), filterLogLines(lines, "WE", "SECOND"))
         assertEquals(emptyList(), filterLogLines(lines, "", ""))
+        assertEquals(listOf(0..3, 5..8, 10..13), logMatchRanges("Test test Test", "TEST"))
+        assertEquals(listOf(0..2, 8..10), logMatchRanges("a.b aXb a.b", "a.b"))
+        assertEquals(emptyList(), logMatchRanges("anything", ""))
         assertEquals(listOf("logcat", "-v", "threadtime", "-b", "main", "--uid=10072", "--pid=82", "*:V"), logcatArgs("main", "10072", "82"))
         assertFailsWith<IllegalArgumentException> { logcatArgs("main", "bad", "") }
+    }
+
+    @Test
+    fun logBufferCapacityKeepsNewestEntriesWithinSelectedLimit() {
+        val lines = (1..6).map { logLine("12-27 00:01:02.321 100 101 I Example: $it", null) }
+        assertEquals(lines.take(3), appendLogLines(lines.take(3), emptyList(), 5))
+        assertEquals(lines.takeLast(3), appendLogLines(lines, emptyList(), 3))
+        assertEquals(lines.takeLast(4), appendLogLines(lines.take(2), lines.drop(2), 4))
+        assertFailsWith<IllegalArgumentException> { appendLogLines(emptyList(), lines, 0) }
     }
 
     @Test

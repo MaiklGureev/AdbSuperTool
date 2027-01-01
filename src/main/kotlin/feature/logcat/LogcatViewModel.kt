@@ -21,6 +21,18 @@ internal class LogcatViewModel(private val runtime: WorkbenchRuntime) {
 
     fun pickLogBuffer(buffer: String) = updateLogFilters { copy(buffer = buffer) }
 
+    fun setLogBufferCapacity(capacity: Int) {
+        require(capacity in logBufferCapacities)
+        runtime.mutable.update {
+            it.copy(
+                logcat = it.logcat.copy(
+                    bufferCapacity = capacity,
+                    entries = it.logcat.entries.takeLast(capacity),
+                ),
+            )
+        }
+    }
+
     fun pickLogApp(app: AndroidApp?) = updateLogFilters {
         copy(packageName = app?.packageName.orEmpty(), uid = app?.uid.orEmpty())
     }
@@ -68,7 +80,7 @@ internal class LogcatViewModel(private val runtime: WorkbenchRuntime) {
                         delay(LOG_PUBLISH_INTERVAL_MS)
                         if (pending.isNotEmpty()) {
                             runtime.mutable.update {
-                                val entries = (it.logcat.entries + pending).takeLast(LogLine.BUFFER_CAPACITY)
+                                val entries = appendLogLines(it.logcat.entries, pending, it.logcat.bufferCapacity)
                                 it.copy(logcat = it.logcat.copy(entries = entries))
                             }
                             pending.clear()
@@ -79,7 +91,8 @@ internal class LogcatViewModel(private val runtime: WorkbenchRuntime) {
                     runtime.adb.lines(serial, args).collect { line ->
                         val parsed = AdbLogcat.parseLine(line, previous)
                         previous = parsed.level
-                        if (pending.size == LogLine.BUFFER_CAPACITY) pending.removeFirst()
+                        val capacity = runtime.state.logcat.bufferCapacity
+                        while (pending.size >= capacity) pending.removeFirst()
                         pending.addLast(parsed)
                     }
                     runtime.mutable.update {
@@ -89,7 +102,7 @@ internal class LogcatViewModel(private val runtime: WorkbenchRuntime) {
                     publisher.cancel()
                     if (isActive && pending.isNotEmpty()) {
                         runtime.mutable.update {
-                            val entries = (it.logcat.entries + pending).takeLast(LogLine.BUFFER_CAPACITY)
+                            val entries = appendLogLines(it.logcat.entries, pending, it.logcat.bufferCapacity)
                             it.copy(logcat = it.logcat.copy(entries = entries))
                         }
                     }
