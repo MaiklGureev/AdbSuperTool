@@ -10,38 +10,38 @@ Native distributions include their own Java runtime: **users do not need a syste
 
 ## Screenshots
 
-Windows, dark theme. Each view keeps the embedded Android screen available on the right.
+Windows, English interface, dark theme. Device identifiers are hidden.
 
-**Applications** — search, filters, package actions and the collapsible ADB output.
+**Applications** — search, filters, package actions and the application inspector.
 
-![Application manager with an embedded Android screen](docs/images/apps-dark.png)
+![Application manager and package inspector in dark theme](docs/images/apps-dark.png)
 
 <details>
-<summary>More screenshots: Android screen, files, Logcat, ADB console, diagnostics and light theme</summary>
+<summary>More screenshots: processes, Android screen, files, Logcat, ADB console and diagnostics</summary>
 
-**Android screen** — embedded scrcpy streaming with resize, detach and stop controls.
+**Processes** — searchable and sortable process table, automatic refresh and process details.
 
-![Android screen streaming controls](docs/images/screen-dark.png)
+![Process manager in dark theme](docs/images/processes-dark.png)
+
+**Android screen** — scrcpy streaming, view-only mode, audio, screenshots and video recording controls.
+
+![Android screen controls in dark theme](docs/images/screen-dark.png)
 
 **Files** — folder navigation, quick access, file actions and remote permissions.
 
-![Android file manager](docs/images/files-dark.png)
+![Android file manager in dark theme](docs/images/files-dark.png)
 
-**Logcat** — stream controls, application and process filters, search and TXT export.
+**Logcat** — stream controls, configurable buffer, level colors, search match highlighting and TXT export.
 
-![Logcat streaming and filtering](docs/images/logcat-dark.png)
+![Logcat filtering and highlighting in dark theme](docs/images/logcat-dark.png)
 
-**ADB console** — direct ADB arguments, host commands and built-in ADB help with shared output.
+**ADB console** — direct ADB arguments, host commands and built-in ADB help.
 
-![ADB console and command output](docs/images/console-dark.png)
+![ADB console in dark theme](docs/images/console-dark.png)
 
 **Diagnostics** — selectable device reports, TXT export and bugreport ZIP generation.
 
-![Android diagnostics and shared output](docs/images/diagnostics-dark.png)
-
-**Light theme** — the application manager with the Russian interface.
-
-![AdbSuperTool light theme](docs/images/windows-main.png)
+![Android diagnostics in dark theme](docs/images/diagnostics-dark.png)
 
 </details>
 
